@@ -11,15 +11,16 @@ function equals(a, b) {
 }
 
 export class Bridge extends EventEmitter {
-  constructor({ port = 43127, pairing = null, savePairing = async () => {} } = {}) {
+  constructor({ port = 43127, pairing = null, pairingCode = null, savePairing = async () => {} } = {}) {
     super();
     this.port = port; this.pairing = pairing; this.savePairing = savePairing;
     this.pending = new Map(); this.client = null; this.serial = 0;
-    this.rotateCode();
+    this.code = typeof pairingCode === 'string' && /^[A-Za-z0-9_-]{16,100}$/.test(pairingCode) ? pairingCode : randomBytes(12).toString('base64url');
   }
   rotateCode() {
     this.code = randomBytes(12).toString('base64url');
-    this.codeExpires = Date.now() + 120000;
+    this.pairing = null;
+    this.client?.close(1000, 'code-changed');
     return this.code;
   }
   get connected() { return this.client?.readyState === WebSocket.OPEN; }
@@ -40,20 +41,21 @@ export class Bridge extends EventEmitter {
     });
     this.heartbeat = setInterval(() => {
       for (const ws of this.wss.clients) {
-        if (ws.alive === false) { ws.terminate(); continue; }
-        ws.alive = false; ws.ping();
+        if (Date.now() - ws.lastSeen > 90000) { ws.terminate(); continue; }
+        ws.ping();
       }
-    }, 10000);
+    }, 20000);
     this.heartbeat.unref();
     return this;
   }
   accept(ws, origin) {
-    ws.alive = true; ws.authenticated = false; ws.authenticating = false;
+    ws.lastSeen = Date.now(); ws.authenticated = false; ws.authenticating = false;
     let windowAt = Date.now(), count = 0;
     const timeout = setTimeout(() => ws.close(1008, 'auth-timeout'), 5000);
-    ws.on('pong', () => { ws.alive = true; });
+    ws.on('pong', () => { ws.lastSeen = Date.now(); });
     ws.on('error', () => {});
     ws.on('message', async (raw, binary) => {
+      ws.lastSeen = Date.now();
       if (Date.now() - windowAt > 1000) { windowAt = Date.now(); count = 0; }
       if (++count > 80 || binary) { ws.close(1008, 'invalid-message'); return; }
       let data;
@@ -63,13 +65,12 @@ export class Bridge extends EventEmitter {
         if (ws.authenticating) return;
         if (data.type !== 'auth') { ws.close(1008); return; }
         const paired = this.pairing?.origin === origin && equals(data.token, this.pairing?.token);
-        const codeOK = Date.now() < this.codeExpires && equals(data.code, this.code);
+        const codeOK = equals(data.code, this.code);
         if (!paired && !codeOK) { ws.close(1008, 'auth-failed'); return; }
         ws.authenticating = true;
         try {
-          const next = codeOK ? { origin, token: secret() } : this.pairing;
+          const next = paired || (codeOK && this.pairing?.origin === origin) ? this.pairing : { origin, token: secret() };
           if (codeOK) {
-            this.codeExpires = 0; // Consume before async persistence; prevents two pairings.
             await this.savePairing(next); this.pairing = next;
           }
           clearTimeout(timeout);
@@ -83,15 +84,18 @@ export class Bridge extends EventEmitter {
         return;
       }
       if (this.client !== ws) return;
-      if (data.type === 'response' && typeof data.id === 'string') {
+      if (data.type === 'heartbeat') {
+        ws.send(JSON.stringify({ type: 'heartbeat-ack' }));
+        if (data.state && typeof data.state === 'object') this.emit('event', { name: 'status', value: data.state });
+      } else if (data.type === 'response' && typeof data.id === 'string') {
         const request = this.pending.get(data.id);
         if (request) {
           request.cleanup();
           if (data.ok === true) request.resolve(data.value);
-          else request.reject(new Error('extension-command-failed'));
+          else request.reject(new Error(typeof data.error === 'string' && /^[a-z-]{1,60}$/.test(data.error) ? data.error : 'extension-command-failed'));
         }
       } else if (data.type === 'event' && typeof data.name === 'string' &&
-          ['selected', 'snapshot', 'manual', 'phase', 'disconnected', 'notice'].includes(data.name)) {
+          ['selected', 'status', 'stopped', 'snapshot', 'manual', 'phase', 'disconnected', 'notice'].includes(data.name)) {
         this.emit('event', { name: data.name, value: data.value });
       }
     });

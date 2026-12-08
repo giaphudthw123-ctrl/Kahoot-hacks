@@ -1,8 +1,8 @@
-# Hướng dẫn dùng bản thử nghiệm 0.1.0
+# Hướng dẫn dùng bản thử nghiệm 0.1.1
 
 ## Cài trên Windows
 
-1. Giải nén toàn bộ `Kahoot-Assistant-0.1.0-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
+1. Giải nén toàn bộ `Kahoot-Assistant-0.1.1-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
 2. Mở `Kahoot Assistant.exe`. Không cần cài Node.js để dùng gói Windows.
 3. Mở Brave → `brave://extensions` → Developer mode → **Load unpacked** → chọn thư mục `extension` nằm cạnh exe.
 4. Tải lại tab Kahoot nếu đã mở trước khi cài extension.
@@ -11,11 +11,11 @@ Gói zip là bản Windows x64 dạng thư mục nén. Nếu dùng bộ cài `.e
 
 ## Ghép nối và cấu hình
 
-1. Mở app và extension. Nhập mã trong app vào popup extension, bấm **Ghép nối**. Mã dùng một lần, hết hạn sau tối đa 2 phút; tạo mã mới trong app nếu cần.
+1. Mở app và extension. Nhập mã trong app vào popup extension, bấm **Ghép nối**. Mã cố định được lưu mã hóa trên máy, không tự hết hạn hoặc đổi sau ghép nối. Dùng nút Sao chép mã. Chỉ bấm Đổi mã nếu muốn thu hồi ghép nối và ghép lại.
 2. App lưu token ghép nối và API key bằng Electron safeStorage, mã hóa gắn tài khoản Windows. Extension chỉ giữ token kết nối app, không giữ API key.
-3. Kiểm tra endpoint và model trong app. Nhập **key mới**, bấm **Lưu cấu hình**. Không dùng lại key từng gửi trong chat. Endpoint/model mặc định chưa được xác thực với dịch vụ thật.
+3. Kiểm tra endpoint và model trong app. API key không bắt buộc. Không có key thì vẫn Bắt đầu bằng Google. Nếu có key, nhập **key mới**; Kiểm tra API và Bắt đầu tự lưu nội dung đang nhập. Không dùng lại key từng gửi trong chat. Endpoint/model mặc định chưa được xác thực với dịch vụ thật.
 4. Bấm **Kiểm tra API** để gửi câu mẫu với key đã lưu. Đây là một request thật, có thể tiêu tốn hạn mức dịch vụ. Nếu lỗi HTTP/model/định dạng thì xử lý trước khi chơi.
-5. Sau khi mở lại app, dùng **Kết nối lại app** trong extension. Nếu token không còn hợp lệ, dùng mã ghép nối mới.
+5. Extension tự nối lại bằng token đã lưu khi mở lại app/Brave. Có thể dùng Kiểm tra / nối lại app để yêu cầu ngay. Chỉ ghép lại khi chủ động đổi mã hoặc xóa extension.
 
 ## Bắt đầu
 
@@ -26,13 +26,13 @@ Gói zip là bản Windows x64 dạng thư mục nén. Nếu dùng bộ cài `.e
 5. Đáp án hợp lệ đến trước được dùng. Nếu đọc được đồng hồ, dành biên khoảng 1 giây để thao tác; nếu không, mốc dự phòng là 4 giây kể từ lúc phát hiện câu.
 6. Hết thời gian mà chưa có đáp án: chọn ngẫu nhiên với câu có lựa chọn/xếp thứ tự; bỏ qua nhập chữ.
 
-App chỉ điều khiển tab đã chọn. Nên bắt đầu từ trang nhập PIN; xác minh PIN của phòng đã tham gia sẵn chưa được kiểm chứng. App không tự rời phòng hoặc vào lại sau khi bị loại.
+App chỉ điều khiển tab đã chọn. Khi đang ở /instructions hoặc phòng đang mở, app nhận diện lobby và không bắt nhập lại PIN/nickname; nếu chưa nhận diện được, hãy dùng Kết nối tab này. App không tự rời phòng hoặc vào lại sau khi bị loại.
 
 ## Tự làm, dừng và chạy nền
 
 - Ảnh, âm thanh, video, khảo sát/ý kiến hoặc dạng chưa đọc được: hiện thông báo khoảng 4 giây để bạn tự làm; tự tiếp tục ở câu kế tiếp.
 - Nếu bạn thao tác trước lúc công cụ bắt đầu gửi, app nhường câu đó cho bạn. Đừng thao tác đồng thời trong giao dịch chọn nhiều/xếp thứ tự: không thể phân biệt tuyệt đối input trusted của người dùng và công cụ trong cửa sổ này.
-- **Dừng** hủy tác vụ. Mất kết nối, đóng/tải lại tab, mất debugger hoặc bị loại sẽ dừng. Chọn lại tab/Bắt đầu theo trạng thái app.
+- **Dừng** hủy chơi nhưng giữ kết nối app. Gián đoạn bridge hoặc tải lại tab làm tạm ngưng, tự nối lại cùng phiên và tiếp tục từ câu mới. Đóng tab, bị loại, rời phòng hoặc hủy debugger sẽ kết thúc phiên. Không thể đảm bảo đường truyền vật lý không bao giờ đứt.
 - Đóng cửa sổ app: thu xuống khay, tiếp tục chạy. Khung cần bạn trả lời vẫn hiện tạm thời, không giành bàn phím.
 - Menu khay: **Mở ứng dụng / Dừng / Thoát**. Thoát dừng tác vụ, dọn tab Google và kết thúc app. Khi extension bị crash/reload đột ngột, có thể cần đóng thủ công tab Google còn lại.
 
@@ -43,6 +43,23 @@ App chỉ điều khiển tab đã chọn. Nên bắt đầu từ trang nhập P
 - Google hiện nhận diện bảo thủ một số đáp án rõ ràng dạng chọn một bằng chữ; không giải được mọi loại câu. Chọn nhiều, nhập chữ, xếp thứ tự, phủ định, đúng/sai cần suy luận: Google trả “không rõ”, vẫn chờ API. API vẫn xử lý được các dạng hợp đồng này.
 - Không vượt CAPTCHA/trang chặn, không giả định Google tuân thủ prompt A/B/C/D. Không cam kết đúng 100% hoặc kịp câu 5 giây.
 - Nếu trang người chơi không có chữ, app không đọc từ màn hình host. Không lấy đáp án ẩn hoặc can thiệp điểm số. Dùng trong phòng được chủ phòng cho phép.
+
+
+## Cập nhật từ 0.1.0
+
+1. Chọn **Thoát** ở biểu tượng app cũ trong khay hệ thống; đóng cửa sổ thôi chưa thoát.
+2. Giải nén bản 0.1.1 và chạy exe mới; kiểm tra app hiển thị v0.1.1.
+3. Gỡ extension cũ, rồi Load unpacked thư mục extension đi kèm bản 0.1.1. Nếu chỉ bấm Reload ở đường dẫn bản cũ thì vẫn là code cũ.
+4. Tải lại tab Kahoot; extension phải hiện v0.1.1. Bấm Sao chép mã trong app, ghép nối một lần.
+5. App hiển thị riêng App ↔ Brave, tab Kahoot và chế độ đáp án. Mã ghép nối khác API key AI.
+
+## Google-only và khi API hết hạn mức
+
+- Không có key: chơi bằng Google, không khóa nút Bắt đầu.
+- Có key hoạt động: chạy API và Google đồng thời.
+- API báo 401/402/403/429 hoặc mã quota: tạm ngưng API và lưu trạng thái đó, tiếp tục bằng Google. Không thử lại key ấy ở mỗi câu hoặc sau mở lại app.
+- Chỉ nhập key khác hoặc Kiểm tra API thành công mới bật API lại. Chỉ bấm Bắt đầu hay đổi model không tự bật lại.
+- Google chưa rõ chờ đến hạn rồi chọn ngẫu nhiên; nhập chữ bỏ qua. Google-only không đảm bảo đúng mọi câu và vẫn chịu CAPTCHA/giới hạn của Google.
 
 ## Khi có lỗi
 

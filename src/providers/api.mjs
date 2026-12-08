@@ -78,6 +78,8 @@ export function createApiProvider({ endpoint, model, apiKey, fetchImpl = globalT
         throw new ProviderError(`http-${response.status}`);
       }
       const body = await readLimitedJson(response, signal);
+      if (['insufficient_quota', 'quota_exceeded', 'insufficient_balance'].includes(body?.error?.code)) throw new ProviderError('quota-exceeded');
+      if (body?.error?.code === 'invalid_api_key') throw new ProviderError('invalid-api-key');
       const content = body?.choices?.[0]?.message?.content;
       if (typeof content !== 'string') throw new ProviderError('invalid-response');
       // Reject prose/markdown rather than extracting a possibly unrelated letter.

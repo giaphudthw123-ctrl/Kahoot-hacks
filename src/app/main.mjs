@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, safeStorage, screen } from 'electron';
+import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, safeStorage, screen, clipboard } from 'electron';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +10,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 // Optional explicit profile for isolated automated checks/development.
 if (process.env.KAHOOT_PROFILE_PATH) app.setPath('userData', path.resolve(process.env.KAHOOT_PROFILE_PATH));
 let window, tray, bridge, controller, toastWindow, toastTimer, lastToast, quitting = false, saved = {};
+let persistence = Promise.resolve();
 const single = app.requestSingleInstanceLock();
 if (!single) app.quit();
 else {
@@ -26,9 +27,12 @@ async function persist() {
   if (!availableEncryption()) throw new Error('Kho bí mật hệ điều hành chưa sẵn sàng. Không lưu key dạng chữ.');
   const encrypted = safeStorage.encryptString(JSON.stringify(saved)).toString('base64');
   const file = vaultPath();
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  await fs.writeFile(file + '.tmp', JSON.stringify({ version: 1, encrypted }), { mode: 0o600 });
-  await fs.rename(file + '.tmp', file);
+  persistence = persistence.catch(() => {}).then(async () => {
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file + '.tmp', JSON.stringify({ version: 1, encrypted }), { mode: 0o600 });
+    await fs.rename(file + '.tmp', file);
+  });
+  await persistence;
 }
 async function load() {
   try {
@@ -38,10 +42,10 @@ async function load() {
   } catch { saved = {}; }
 }
 function publicState() {
-  return { ...controller.publicState(), config: {
+  return { ...controller.publicState(), appVersion: app.getVersion(), connected: bridge.connected, config: {
     endpoint: saved.endpoint ?? 'https://100miliongrok.top/v1',
     model: saved.model ?? 'deepseek-v4.1-flash', hasKey: Boolean(saved.apiKey),
-  }, pairingCode: bridge.code, pairingExpires: bridge.codeExpires,
+  }, pairingCode: bridge.code, pairingPersistent: saved.pairingCode === bridge.code && availableEncryption(),
   secureStorage: availableEncryption(), port: bridge.port };
 }
 function emit() {
@@ -56,11 +60,20 @@ function emit() {
 }
 async function boot() {
   await load();
-  bridge = await new Bridge({ pairing: saved.pairing, savePairing: async pairing => {
+  bridge = new Bridge({ pairing: saved.pairing, pairingCode: saved.pairingCode, savePairing: async pairing => {
     const previous = saved; saved = { ...saved, pairing };
+    if (!availableEncryption()) return; // Memory-only connection; UI explicitly reports persistence unavailable.
     try { await persist(); } catch (error) { saved = previous; throw error; }
-  } }).listen();
+  } });
+  saved.pairingCode = bridge.code;
+  if (availableEncryption()) await persist();
+  await bridge.listen();
   controller = new AppController(bridge);
+  controller.configureApi(saved);
+  controller.on('api-blocked', code => {
+    saved.apiBlocked = code;
+    if (availableEncryption()) void persist().catch(() => controller.log('Chưa lưu được trạng thái tạm ngưng API; trạng thái vẫn được giữ trong phiên này.'));
+  });
   window = new BrowserWindow({ width: 1040, height: 780, minWidth: 760, minHeight: 600,
     title: 'Kahoot Assistant', backgroundColor: '#12101c',
     webPreferences: { preload: path.join(here, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
@@ -92,33 +105,36 @@ async function boot() {
   const register = (channel, fn) => ipcMain.handle(channel, async (event, data) => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) throw new Error('IPC denied');
     try { return { ok: true, value: await fn(data) }; }
-    catch (error) { return { ok: false, error: ['start', 'save-config'].includes(channel) ? error.message : 'Thao tác không thành công.' }; }
+    catch (error) { return { ok: false, error: ['start', 'save-config', 'test-api'].includes(channel) ? readableError(error) : 'Thao tác không thành công.' }; }
   });
   register('state', () => publicState());
-  register('pairing-code', () => { bridge.rotateCode(); emit(); return publicState(); });
-  register('stop', () => controller.stop());
-  register('save-config', async data => {
-    if (controller.running) throw new Error('Dừng trước khi đổi cấu hình.');
-    if (!data || typeof data.endpoint !== 'string' || data.endpoint.length > 2000 ||
-        typeof data.model !== 'string' || data.model.length > 200 ||
-        typeof data.apiKey !== 'string' || data.apiKey.length > 2000) throw new Error('Cấu hình không hợp lệ.');
-    const next = { ...saved, endpoint: data.endpoint.trim(), model: data.model.trim(), apiKey: data.apiKey.trim() || saved.apiKey };
-    createApiProvider(next); // Validate locally; no network request or key echo.
-    const previous = saved; saved = next;
-    try { await persist(); } catch (error) { saved = previous; throw error; }
-    emit(); return publicState();
+  register('pairing-code', async () => {
+    controller.stop('Đã đổi mã. Ghép nối lại extension bằng mã mới.');
+    bridge.rotateCode(); saved.pairingCode = bridge.code; delete saved.pairing;
+    if (availableEncryption()) await persist(); emit(); return publicState();
   });
-  register('start', data => controller.start(saved, data ?? {}));
-  register('test-api', async () => {
+  register('copy-pairing-code', () => { clipboard.writeText(bridge.code); return true; });
+  register('stop', () => controller.stop());
+  register('save-config', async data => { await saveConfiguration(data); return publicState(); });
+  register('start', async data => {
+    if (data?.config) await saveConfiguration(data.config);
+    return controller.start(saved, data ?? {});
+  });
+  register('test-api', async data => {
     if (controller.running) return { message: 'Dừng trước khi kiểm tra API.' };
+    if (data) await saveConfiguration(data);
+    if (!saved.apiKey) throw new Error('Chưa có API key để kiểm tra. Bạn vẫn có thể Bắt đầu bằng Google.');
     try {
       const provider = createApiProvider(saved), started = performance.now();
       const result = await provider({ sessionId: 'api-check', questionId: 'api-check', kind: 'single',
         prompt: '1 + 1 = ?', options: [{ id: 'A', text: '1' }, { id: 'B', text: '2' }, { id: 'C', text: '3' }], detectedAt: started,
       }, { signal: AbortSignal.timeout(15000) });
+      if (result.ids[0] === 'B') {
+        delete saved.apiBlocked; if (availableEncryption()) await persist(); controller.configureApi(saved); emit();
+      }
       return { message: `API phản hồi hợp lệ sau ${Math.round(performance.now() - started)} ms. ` +
         (result.ids[0] === 'B' ? 'Đáp án câu mẫu đúng.' : 'Đáp án câu mẫu sai; kiểm tra lại model.') };
-    } catch (error) { return { message: `Kiểm tra API chưa đạt: ${error.code ?? 'request-error'}.` }; }
+    } catch (error) { return { message: `Kiểm tra API chưa đạt: ${readableError(error)}` }; }
   });
   await window.loadFile(path.join(here, 'index.html'));
   if (!availableEncryption()) controller.log('Kho bí mật chưa sẵn sàng; cần bật kho bí mật hệ điều hành để ghép nối/lưu key.', true);
@@ -129,4 +145,39 @@ async function boot() {
     controller.stop('Đang thoát.');
     setTimeout(() => { void bridge.close().finally(() => app.quit()); }, 250);
   });
+}
+
+function readableError(error) {
+  const messages = {
+    'invalid-endpoint': 'Endpoint không hợp lệ. Nhập URL HTTPS đầy đủ, ví dụ https://100miliongrok.top/v1.',
+    'invalid-config': 'Chưa có model hoặc API key AI hợp lệ. Kiểm tra hai ô này.',
+    'http-401': 'Dịch vụ từ chối xác thực (401). Kiểm tra key trên trang nhà cung cấp.',
+    'http-403': 'Dịch vụ từ chối truy cập (403). Đây là lỗi truy cập dịch vụ, chưa đủ để kết luận key sai.',
+    'http-402': 'Dịch vụ báo thiếu số dư hoặc hạn mức (402). App tiếp tục bằng Google.',
+    'http-429': 'Dịch vụ đang giới hạn lượt gọi hoặc hết hạn mức (429).',
+    'cancelled': 'Request bị hủy hoặc hết thời gian chờ.',
+    'request-or-format-error': 'Không kết nối được dịch vụ hoặc phản hồi không đúng định dạng JSON yêu cầu.',
+    'invalid-response': 'Dịch vụ chưa trả response chat/completions hợp lệ.',
+    'invalid-answer': 'AI trả đáp án sai định dạng hoặc ngoài các lựa chọn.',
+    'quota-exceeded': 'Nhà cung cấp báo hết hạn mức. App tiếp tục bằng Google.',
+    'invalid-api-key': 'Nhà cung cấp báo key không hợp lệ. App tiếp tục bằng Google.',
+  };
+  return messages[error.code] ?? error.message ?? 'Thao tác không thành công.';
+}
+
+async function saveConfiguration(data) {
+  if (controller.running || controller.wantRunning) throw new Error('Bấm Dừng trước khi đổi cấu hình API.');
+  if (!data || typeof data.endpoint !== 'string' || data.endpoint.length > 2000 ||
+      typeof data.model !== 'string' || data.model.length > 200 ||
+      typeof data.apiKey !== 'string' || data.apiKey.length > 2000) throw new Error('Cấu hình không hợp lệ.');
+  const next = { ...saved, endpoint: data.endpoint.trim(), model: data.model.trim(), apiKey: data.apiKey.trim() || saved.apiKey };
+  if (next.apiKey) createApiProvider(next);
+  if (next.apiKey !== saved.apiKey) delete next.apiBlocked;
+  // Do not require another write when the user presses Start with unchanged saved configuration.
+  if (next.endpoint === saved.endpoint && next.model === saved.model && next.apiKey === saved.apiKey) return;
+  const previous = saved; saved = next;
+  try { if (availableEncryption()) await persist(); else if (next.apiKey) await persist(); }
+  catch (error) { saved = previous; throw error; }
+  controller.configureApi(saved);
+  controller.log(next.apiKey ? 'Đã lưu cấu hình API.' : 'Chưa có API key: dùng Google, app vẫn có thể bắt đầu.'); emit();
 }

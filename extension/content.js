@@ -1,4 +1,7 @@
 (async () => {
+  const version = chrome.runtime.getManifest().version;
+  if (globalThis.__kahootAssistantLoaded === version) return;
+  globalThis.__kahootAssistantLoaded = version;
   const { readPage, prepareAction, joinStep } = await import(chrome.runtime.getURL('adapter.mjs'));
   const { validateAnswer } = await import(chrome.runtime.getURL('shared/answers.mjs'));
   let sessionId = null, current = null, lastPhase = '', sequence = 0, executing = false, manual = false;
@@ -16,7 +19,10 @@
     }
     lastPhase = 'question';
     if (current?.fingerprint === page.fingerprint) return;
-    current = { fingerprint: page.fingerprint, questionId: `question-${++sequence}`, detectedWallMs: Date.now(),
+    // Stable IDs survive a bridge/worker reconnect. A repeated old question must not be sent twice.
+    let hash = 14695981039346656037n;
+    for (const char of page.fingerprint) hash = BigInt.asUintN(64, (hash ^ BigInt(char.codePointAt(0))) * 1099511628211n);
+    current = { fingerprint: page.fingerprint, questionId: `question-${hash.toString(16)}`, detectedWallMs: Date.now(),
       submitted: false, claimed: null, kind: page.kind };
     manual = false;
     send('snapshot', { sessionId, questionId: current.questionId, kind: page.kind, prompt: page.prompt,

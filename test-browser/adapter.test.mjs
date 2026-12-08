@@ -58,4 +58,8 @@ test('DOM fixture: read five kinds, prepare coordinates and trusted keyboard/mou
   assert.equal((await read()).hasMedia, true);
   await page.evaluate(() => { document.querySelectorAll('[data-functional-selector^="question-choice-text-"]').forEach(e => { e.textContent = ''; }); });
   assert.equal((await read()).kind, 'unsupported');
+  await page.route('https://kahoot.it/instructions', route => route.fulfill({ body: '<!doctype html><html><body><h1>Đã vào! Bạn thấy tên mình trên màn hình chưa?</h1></body></html>', contentType: 'text/html' }));
+  await page.goto('https://kahoot.it/instructions');
+  await page.evaluate(async source => { window.adapter = await import(`data:text/javascript;base64,${btoa(unescape(encodeURIComponent(source)))}`); }, source);
+  assert.equal((await read()).phase, 'lobby', 'the instructions route is an already joined lobby even without the old nickname selector');
 });

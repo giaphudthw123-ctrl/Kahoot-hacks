@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
   "name": "Kahoot Assistant — Brave",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "minimum_chrome_version": "116",
   "description": "Kết nối ứng dụng Windows với một tab Kahoot được chọn.",
-  "permissions": ["storage", "activeTab", "debugger"],
+  "permissions": ["storage", "activeTab", "debugger", "alarms", "scripting"],
   "host_permissions": ["https://kahoot.it/*", "https://www.google.com/*", "http://127.0.0.1/*"],
   "background": { "service_worker": "worker.mjs", "type": "module" },
   "action": { "default_popup": "popup.html" },

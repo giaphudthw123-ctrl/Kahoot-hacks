@@ -1,4 +1,6 @@
-# Kahoot Assistant — prototype
+> Bản 0.1.1 sửa mã cố định/copy, heartbeat/reconnect, nhận phòng đang mở và cấu hình API chưa lưu. Không có key vẫn Bắt đầu bằng Google; lỗi quota/xác thực tạm ngưng API đến khi đổi key hoặc test thành công. Cần cập nhật cả app lẫn extension.
+
+# Kahoot Assistant 0.1.1
 
 App Windows (Electron) + extension Brave (Manifest V3), một người chơi. Có mã app, bridge xác thực, core, API adapter, Google nền và adapter DOM thử nghiệm. **Chưa nghiệm thu Windows/Brave/Kahoot thật.**
 

@@ -1,21 +1,36 @@
 const $ = id => document.getElementById(id);
-let latest;
+let latest, busy = false;
+const currentConfig = () => ({ endpoint: $('endpoint').value, model: $('model').value, apiKey: $('key').value });
 function render(state) {
   latest = state;
+  $('app-version').textContent = `v${state.appVersion}`;
   $('pair-code').textContent = state.pairingCode;
-  $('pair-expiry').textContent = Date.now() < state.pairingExpires ? 'Mã dùng một lần · hết hạn sau tối đa 2 phút' : 'Mã đã dùng hoặc hết hạn. Tạo mã mới nếu cần ghép nối.';
-  $('connection').textContent = state.selected && state.connected ? 'Đã kết nối tab' : state.connected ? 'Chưa chọn tab' : 'Chưa kết nối';
-  $('connection').classList.toggle('ok', state.connected && state.selected);
-  $('running').textContent = state.running ? 'Đang chạy' : 'Đã dừng';
+  $('pair-expiry').textContent = state.pairingPersistent ? 'Mã cố định · giữ cả khi mở lại app · chỉ đổi khi bạn bấm Đổi mã' : 'Mã không hết hạn trong phiên này; kho bí mật OS chưa sẵn sàng để lưu qua lần mở lại.';
+  const connected = state.connected, selected = connected && state.selected;
+  $('connection').textContent = state.reconnecting ? 'Đang tự nối lại' : selected ? 'Đã nối app và tab' : connected ? 'Đã nối Brave' : 'Đang chờ Brave';
+  $('connection').classList.toggle('ok', selected);
+  $('connection-app').textContent = connected ? 'App ↔ Brave: đã nối' : 'App ↔ Brave: chưa nối';
+  $('connection-app').classList.toggle('ok', connected);
+  $('connection-tab').textContent = selected ? `Tab: ${state.selection?.phase === 'lobby' ? 'đã ở trong phòng' : 'đã nhận'}` : 'Tab: chưa nhận';
+  $('connection-tab').classList.toggle('ok', selected);
+  const parallel = state.config.hasKey && !state.apiBlocked;
+  $('connection-api').textContent = parallel ? 'Đáp án: API + Google' : 'Đáp án: Google';
+  $('connection-detail').textContent = selected ? `${state.selection?.title || 'Kahoot'}${state.selection?.version ? ` · Extension ${state.selection.version}` : ''}` : connected ? 'Brave đã nối. Mở tab kahoot.it; nếu có nhiều tab hãy chọn Kết nối tab này.' : 'Mở Brave và ghép nối trong extension. Nếu đã ghép, extension sẽ tự nối lại.';
+  $('running').textContent = state.reconnecting ? 'Đang nối lại' : state.running ? 'Đang chạy' : 'Đã dừng';
   $('running').classList.toggle('ok', state.running);
   $('message').textContent = state.message;
-  $('start').disabled = state.running || !state.connected || !state.selected || !state.config.hasKey;
-  $('stop').disabled = !state.running;
+  $('start').disabled = busy || state.running || state.reconnecting;
+  $('stop').disabled = !state.running && !state.reconnecting;
+  const inRoom = selected && ['lobby', 'question', 'waiting', 'intro'].includes(state.selection?.phase);
+  $('pin').required = !inRoom; $('nickname').required = !inRoom;
+  $('room-status').textContent = inRoom ? 'Đã tham gia phòng trên Brave. Bắt đầu sẽ dùng phòng đang mở, không nhập lại PIN/nickname.' : 'Nếu chưa vào phòng, nhập PIN và nickname; nếu đã vào, app dùng phòng đang mở.';
+  $('start-reason').textContent = state.running ? '' : state.reconnecting ? 'Đang tự nối lại phiên chơi. Bấm Dừng nếu không muốn tiếp tục.' : !connected ? 'Cần nối Brave trước. Bạn vẫn có thể bấm Bắt đầu để xem hướng dẫn lỗi.' : !selected ? 'App sẽ thử nhận tab khi bạn bấm Bắt đầu.' : parallel ? 'Sẵn sàng. Cấu hình đang nhập sẽ được lưu khi Bắt đầu.' : state.apiBlocked ? 'API đang tạm ngưng. Vẫn Bắt đầu bằng Google; đổi key hoặc kiểm tra API thành công để bật lại.' : 'Sẵn sàng chơi bằng Google, không cần API key.';
   for (const id of ['endpoint', 'model']) {
     if (document.activeElement !== $(id) && !$(id).dataset.dirty) $(id).value = state.config[id];
   }
-  $('key-status').textContent = !state.secureStorage ? 'Kho bí mật hệ điều hành chưa sẵn sàng.' :
-    state.config.hasKey ? 'Đã lưu key bằng kho bí mật hệ điều hành. Để trống để giữ key.' : 'Chưa có key. Nhập key mới và lưu cấu hình.';
+  $('key-status').textContent = $('key').value.trim() ? 'Key đang nhập: app sẽ tự lưu khi bạn bấm Kiểm tra API hoặc Bắt đầu.' : state.apiBlocked ? `API tạm ngưng (${state.apiBlocked}); Google vẫn hoạt động.` :
+    state.config.hasKey ? 'Đã lưu key AI; để trống để giữ key. Mã kết nối app là mã riêng ở phía trên.' :
+    'Chưa có API key AI: app vẫn chơi bằng Google. Nếu nhập key, app tự lưu trước khi Kiểm tra API hoặc Bắt đầu.';
   $('logs').replaceChildren(...state.logs.map(item => {
     const li = document.createElement('li'), time = document.createElement('time');
     time.textContent = new Date(item.at).toLocaleTimeString('vi-VN');
@@ -30,26 +45,38 @@ async function action(promise) {
     return result.value;
   } catch { $('error').textContent = 'Không liên lạc được với ứng dụng.'; return null; }
 }
+async function sync() {
+  try { const result = await window.kahootApp.state(); if (result.ok) render(result.value); } catch {}
+}
 for (const id of ['endpoint', 'model']) $(id).addEventListener('input', () => { $(id).dataset.dirty = '1'; });
+$('key').addEventListener('input', () => { if (latest) render(latest); });
 $('config-form').addEventListener('submit', async event => {
   event.preventDefault();
-  const result = await action(window.kahootApp.save({ endpoint: $('endpoint').value, model: $('model').value, apiKey: $('key').value }));
+  const result = await action(window.kahootApp.save(currentConfig()));
   if (result) {
-    $('key').value = '';
-    delete $('endpoint').dataset.dirty; delete $('model').dataset.dirty; render(result);
+    $('key').value = ''; delete $('endpoint').dataset.dirty; delete $('model').dataset.dirty; render(result);
   }
 });
 $('play-form').addEventListener('submit', async event => {
-  event.preventDefault();
-  await action(window.kahootApp.start({ pin: $('pin').value.trim(), nickname: $('nickname').value.trim() }));
+  event.preventDefault(); busy = true; if (latest) render(latest);
+  const result = await action(window.kahootApp.start({ pin: $('pin').value.trim(), nickname: $('nickname').value.trim(), config: currentConfig() }));
+  busy = false; await sync();
+  if (result !== null && latest?.config.hasKey) $('key').value = '';
 });
 $('stop').addEventListener('click', () => action(window.kahootApp.stop()));
 $('test-api').addEventListener('click', async () => {
   $('test-api').disabled = true;
-  const result = await action(window.kahootApp.testApi());
-  if (result) $('error').textContent = result.message;
-  $('test-api').disabled = false;
+  const result = await action(window.kahootApp.testApi(currentConfig()));
+  if (result) { $('error').textContent = result.message; if (latest?.config.hasKey) $('key').value = ''; }
+  $('test-api').disabled = false; await sync();
+});
+$('copy-code').addEventListener('click', async () => {
+  if (await action(window.kahootApp.copyPairingCode())) {
+    $('copy-code').textContent = 'Đã sao chép'; setTimeout(() => { $('copy-code').textContent = 'Sao chép mã'; }, 1800);
+  }
 });
 $('refresh').addEventListener('click', async () => { const result = await action(window.kahootApp.pairingCode()); if (result) render(result); });
 window.kahootApp.onState(render);
-action(window.kahootApp.state()).then(state => { if (state) render(state); });
+window.addEventListener('focus', sync);
+setInterval(sync, 2000);
+void sync();

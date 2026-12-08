@@ -1,11 +1,20 @@
-# Báo cáo kiểm chứng 0.1.0
+# Báo cáo kiểm chứng 0.1.1
 
 Ngày 08/12/2026. Môi trường: Linux Cloud, Node 24, Chromium 156, Electron 45.6.1.
+
+## Kiểm thử hồi quy 0.1.1
+
+- Reusable code + khởi động lại bridge giữ code/token; đổi mã chủ động thu hồi ghép nối.
+- Runtime worker + Chrome API giả lập, WebSocket thật: heartbeat, token restore, tự inject content script vào tab mở trước, reconnect/drop/reload và giữ session.
+- Không gửi lại cùng question ID sau reconnect.
+- Google-only khi không key; quota 429/HTTP 200 error, tắt API qua các câu và trạng thái nạp lại.
+- Electron UI + socket thật mô phỏng extension: trạng thái lobby, không bắt PIN/nickname, Sao chép mã, cấu hình hiện tại cho API test, Bắt đầu Google-only, Dừng vẫn giữ kết nối.
+- Full MV3 vẫn skip theo policy Cloud; đây không phải bằng chứng nạp extension thật trong Brave trên Windows.
 
 ## Các phép kiểm tra
 
 - `npm run check`: cú pháp JavaScript và JSON.
-- `npm test`: 39/39 đạt cho đáp án, API mock, race/deadline/cancellation, WebSocket bridge thật trên loopback, AppController và đối chiếu bằng chứng Google.
+- `npm test`: 47/47 đạt cho đáp án, API mock, race/deadline/cancellation, WebSocket bridge thật trên loopback, AppController và đối chiếu bằng chứng Google.
 - `npm run test:browser`: 2 đạt (UI Electron headless và adapter DOM fixture), 1 skip (full MV3 vì chính sách quản trị cấm unpacked extension); không tính skip là đạt.
 - `npm run dist:win`: Windows x64 zip build thành công, chưa ký số; đã kiểm tra toàn bộ ZIP/CRC và đủ exe, app.asar, extension/shared validator, hướng dẫn. Chưa chạy exe trên Windows.
 - Bộ cài NSIS chưa build thành công: ban đầu thiếu Wine; toolset Wine 1.0.1 tải được nhưng không nạp được ntdll (c0000135). Đã loại bỏ exe trung gian, chỉ bàn giao zip hợp lệ. Có dist:installer để build tiếp trên Windows.
@@ -17,7 +26,7 @@ Ngày 08/12/2026. Môi trường: Linux Cloud, Node 24, Chromium 156, Electron 4
 | Phần | Kết quả |
 |---|---|
 | Race hai nguồn, khóa gửi, deadline, hủy, định dạng | Đạt test cục bộ/mô phỏng |
-| Bridge Origin/token/mã một lần, RPC, abort | Đã thử WebSocket thật trên loopback |
+| Bridge Origin/token/mã cố định, RPC, abort | Đã thử WebSocket thật trên loopback |
 | UI, preload IPC và ẩn cửa sổ | Đạt Electron headless |
 | Native khay hệ thống và Windows safeStorage | Có mã, chưa chạy Windows; tray được tắt riêng trong test headless |
 | DOM/thao tác 5 loại câu | Đạt fixture, chưa nghiệm thu phòng Kahoot thật |

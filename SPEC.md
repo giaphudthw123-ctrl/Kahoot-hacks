@@ -3,6 +3,19 @@
 Ngày: 08/12/2026. Ngôn ngữ giao diện: tiếng Việt.
 Trạng thái: yêu cầu đã thống nhất trong chat; khả thi kỹ thuật chưa kiểm chứng.
 
+## Sửa lỗi v0.1.1 theo phản hồi sử dụng
+
+- Mã ghép nối cố định trên máy, lưu mã hóa cùng cấu hình; chỉ đổi khi người dùng bấm Đổi mã. Không hết hạn sau 2 phút và không mất hiệu lực sau một lần ghép. Thêm Sao chép mã; mã kết nối app khác API key AI.
+- Đồng bộ riêng trạng thái app–Brave, tab Kahoot và API key. Tự nhận tab Kahoot đang mở sau ghép/nối lại; không âm thầm chọn khi có nhiều tab không xác định.
+- Heartbeat bằng bản tin ứng dụng để giữ worker MV3 hoạt động; tự nối lại bằng token đã lưu. Mất đường truyền thật vẫn có thể xảy ra; không cam kết kết nối vật lý vĩnh viễn.
+- Khi gián đoạn kết nối trong phiên đang chạy, hủy công việc cũ; nối lại cùng phiên và tiếp tục từ câu mới, không gửi lại câu đã xử lý. Bấm Dừng/Thoát hoặc bị loại/đóng tab vẫn kết thúc phiên.
+- Kiểm tra API và Bắt đầu dùng nội dung đang nhập, tự lưu nếu cần; thông báo rõ lỗi. Thiếu API key không bị hiểu là lỗi ghép nối. Nút Bắt đầu phản hồi lý do cần hoàn thiện, không bị khóa âm thầm.
+- Không có API key vẫn Bắt đầu bằng Google. Có key hoạt động thì API/Google song song. Lỗi xác thực/hạn mức (401/402/403/429 hoặc mã quota rõ ràng) tắt nhánh API đến khi nhập key khác hoặc Kiểm tra API thành công; không gọi lại key đó ở mỗi câu, kể cả sau mở lại app. Chỉ đổi endpoint/model hoặc bấm Bắt đầu không tự bật lại API đã bị khóa.
+- Google chưa rõ tiếp tục chờ đến hạn; hết hạn chọn ngẫu nhiên với loại có lựa chọn/xếp thứ tự, bỏ qua nhập chữ như đã chốt. Không tự tìm dịch vụ AI khác hoặc yêu cầu thanh toán.
+- Nhận diện tab `/instructions` đã tham gia phòng; không bắt nhập lại PIN/nickname khi chơi phòng đang mở.
+
+Mục này thay thế các quy định mã một lần/hết hạn và dừng vĩnh viễn sau gián đoạn tạm thời trong bản v1 bên dưới. Nghiệm thu bổ sung: giữ mã qua restart; copy; reconnect/drop; đồng bộ tab; cấu hình chưa lưu; khởi động trong lobby; không gửi trùng sau nối lại.
+
 ## 1. Mục tiêu
 
 Ứng dụng Windows kết hợp extension Brave hỗ trợ một người chơi trong phòng Kahoot trực tiếp có đối thủ, được chủ phòng cho phép. Người dùng tự mở tab Kahoot. Công cụ đọc câu hỏi dạng chữ và tự gửi đáp án sớm nhất từ hai nhánh chạy đồng thời: API AI và Google Search.

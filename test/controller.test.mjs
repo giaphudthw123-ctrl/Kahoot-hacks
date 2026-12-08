@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { AppController } from '../src/app/controller.mjs';
 import { deferred, flush } from './helpers.mjs';
+import { question } from './helpers.mjs';
 
 const config = { endpoint: 'https://example.test/v1', model: 'test-model', apiKey: 'test-only-placeholder' };
 const player = { pin: '123456', nickname: 'Player' };
@@ -13,18 +14,18 @@ class FakeBridge extends EventEmitter {
 }
 test('AC-07/09: reconnect clears selection, stops session and blocks stale room events', async () => {
   const bridge = new FakeBridge(), controller = new AppController(bridge);
-  bridge.emit('connected'); bridge.emit('event', { name: 'selected', value: {} });
+  bridge.emit('connected'); bridge.emit('event', { name: 'selected', value: { protocol: 2, phase: 'join' } });
   await controller.start(config, player);
   const oldSession = controller.session;
   bridge.emit('connected');
   assert.equal(controller.running, false); assert.equal(controller.state.selected, false);
   await controller.onEvent({ name: 'notice', value: { sessionId: oldSession } });
   assert.equal(controller.state.toast, undefined);
-  await assert.rejects(controller.start(config, player), /kết nối tab/);
+  await assert.rejects(controller.start(config, player), /Chưa nhận được tab/);
 });
 test('AC-07: restart waits for old stop acknowledgement before sending a new start', async () => {
   const bridge = new FakeBridge(), controller = new AppController(bridge), stopped = deferred();
-  bridge.emit('event', { name: 'selected', value: {} }); await controller.start(config, player);
+  bridge.emit('event', { name: 'selected', value: { protocol: 2, phase: 'join' } }); await controller.start(config, player);
   bridge.request = async (method, params) => {
     bridge.calls.push({ method, params });
     if (method === 'stop') return stopped.promise;
@@ -36,4 +37,55 @@ test('AC-07: restart waits for old stop acknowledgement before sending a new sta
   stopped.resolve(); await restart;
   assert.equal(bridge.calls.filter(c => c.method === 'start').length, 2);
   assert.equal(controller.running, true);
+});
+
+const select = bridge => bridge.emit('event', { name: 'selected', value: { protocol: 2, phase: 'lobby', tabId: 7, version: '0.1.1' } });
+const wire = (controller, id) => ({ name: 'snapshot', value: {
+  ...question(), questionId: id, sessionId: controller.session,
+  detectedWallMs: Date.now(), emittedWallMs: Date.now(), remainingMs: 10000,
+} });
+test('0.1.1: Google-only can start in a lobby without key, PIN or nickname', async () => {
+  const bridge = new FakeBridge();
+  const controller = new AppController(bridge, { apiFactory: () => { throw new Error('API must not be created'); } });
+  select(bridge); await controller.start({}, { pin: '', nickname: '' });
+  assert.equal(controller.running, true); assert.equal(controller.state.apiMode, 'google');
+  controller.stop();
+});
+test('0.1.1: quota failure pauses API across later questions; Google continues and user can reset with a new config', async () => {
+  const bridge = new FakeBridge(); let apiCalls = 0;
+  bridge.request = async method => method === 'search' ? new Promise(resolve => setTimeout(() => resolve({ ids: ['B'] }), 10)) : { submitted: true };
+  const controller = new AppController(bridge, { apiFactory: () => async () => {
+    apiCalls++; const error = new Error('quota'); error.code = 'http-429'; throw error;
+  } });
+  select(bridge); await controller.start(config, { pin: '', nickname: '' });
+  await controller.onEvent(wire(controller, 'quota-q1'));
+  assert.equal(controller.apiBlocked, 'http-429'); assert.equal(controller.state.apiMode, 'google');
+  await controller.onEvent(wire(controller, 'quota-q2'));
+  assert.equal(apiCalls, 1);
+  assert.match(controller.state.message, /google/);
+  controller.stop();
+  controller.configureApi({ ...config, apiBlocked: 'http-429' });
+  assert.equal(controller.apiBlocked, 'http-429');
+  controller.configureApi({ ...config, apiKey: 'new-test-key' });
+  assert.equal(controller.apiBlocked, null);
+});
+test('0.1.1: a paused API loaded from config is not called on restart', async () => {
+  const bridge = new FakeBridge();
+  const controller = new AppController(bridge, { apiFactory: () => { throw new Error('blocked API must not be created'); } });
+  select(bridge); await controller.start({ ...config, apiBlocked: 'http-401' }, { pin: '', nickname: '' });
+  assert.equal(controller.running, true); assert.equal(controller.state.apiMode, 'google'); controller.stop();
+});
+test('0.1.1: reconnect preserves coordinator history; same question is not submitted twice', async () => {
+  const bridge = new FakeBridge(); let sent = 0;
+  bridge.request = async method => method === 'search' ? { ids: ['B'] } : method === 'submit' ? (sent++, { submitted: true }) : { started: true };
+  const controller = new AppController(bridge); select(bridge);
+  await controller.start({}, { pin: '', nickname: '' });
+  const first = wire(controller, 'stable-q'); await controller.onEvent(first);
+  assert.equal(sent, 1);
+  bridge.connected = false; bridge.emit('disconnected');
+  bridge.connected = true; bridge.emit('connected'); select(bridge); await flush();
+  assert.equal(controller.running, true);
+  await controller.onEvent(wire(controller, 'stable-q')); assert.equal(sent, 1);
+  await controller.onEvent(wire(controller, 'new-q')); assert.equal(sent, 2);
+  controller.stop();
 });

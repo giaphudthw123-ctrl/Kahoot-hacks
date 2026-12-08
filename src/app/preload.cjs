@@ -5,7 +5,8 @@ contextBridge.exposeInMainWorld('kahootApp', {
   start: data => ipcRenderer.invoke('start', data),
   stop: () => ipcRenderer.invoke('stop'),
   pairingCode: () => ipcRenderer.invoke('pairing-code'),
-  testApi: () => ipcRenderer.invoke('test-api'),
+  copyPairingCode: () => ipcRenderer.invoke('copy-pairing-code'),
+  testApi: data => ipcRenderer.invoke('test-api', data),
   onState: fn => {
     const listener = (_event, state) => fn(state);
     ipcRenderer.on('state', listener);

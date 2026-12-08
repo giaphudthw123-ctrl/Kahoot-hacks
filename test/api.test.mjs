@@ -68,3 +68,7 @@ test('AC-07: already aborted request never calls fetch', async () => {
   await assert.rejects(provider(question(), { signal: AbortSignal.abort() }), { code: 'cancelled' });
   assert.equal(calls, 0);
 });
+test('0.1.1: a provider quota error inside HTTP 200 is recognized without exposing the body', async () => {
+  const provider = createApiProvider({ ...config, fetchImpl: async () => new Response(JSON.stringify({ error: { code: 'insufficient_quota', message: 'private body' } })) });
+  await assert.rejects(provider(question()), error => error.code === 'quota-exceeded' && !error.message.includes('private body'));
+});

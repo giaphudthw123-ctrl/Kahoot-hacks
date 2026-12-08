@@ -27,6 +27,7 @@ export function readPage(doc = document) {
   if (!title && !buttons.length && !input && !cards.length && !manualType) {
     if (first(doc, '[data-functional-selector*="kicked"], [data-functional-selector*="removed"]')) return { phase: 'removed' };
     if (first(doc, '[data-functional-selector*="podium"], [data-functional-selector="game-over"]')) return { phase: 'ended' };
+    if (/^https:\/\/kahoot\.it\/instructions(?:[/?#]|$)/.test(doc.URL)) return { phase: 'lobby' };
     return { phase: 'unknown' };
   }
   const multi = Boolean(first(doc, sel('multi-select-submit-button')) || doc.querySelector('input[name="multi-select-choice"]'));

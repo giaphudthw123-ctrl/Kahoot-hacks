@@ -1,3 +1,14 @@
+# Bản sửa 0.1.1
+
+- Mã cố định/copy, application heartbeat, token reconnect, tự nhận tab và phòng /instructions.
+- Đã kiểm tra drop/reconnect, worker restart và reload bằng runtime worker thực + Chrome API giả lập + WebSocket loopback thật; không nạp extension qua chính sách quản trị Cloud.
+- App Electron đã được kiểm tra copy, trạng thái app/tab, Google-only và Start trong lobby bằng kết nối WebSocket thật mô phỏng giao thức extension.
+- API test dùng cấu hình đang nhập; API lỗi hạn mức/xác thực bị tắt đến khi đổi key/test thành công; Google và dự phòng vẫn chạy.
+- 47 test cục bộ đạt; browser/UI 2 đạt, full MV3 1 skip do policy. Chưa nghiệm thu phòng Kahoot thật hoặc Google Search/API thật trên máy người dùng.
+- Sẽ phát hành từ GitHub Actions trên Windows; không dùng lại key đã lộ trong chat/ảnh.
+
+---
+
 # Tiến độ
 
 Cập nhật: 08/12/2026.
