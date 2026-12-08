@@ -1,3 +1,7 @@
+## Tăng kiểm chứng trước bàn giao
+
+Đã thêm kịch bản Windows native cho giao diện/vault và cổng kiểm tra chính exe đã đóng gói trước khi Release. Linux chạy kiểm tra giao diện hiện có; Windows-only test được skip trên Linux đúng thiết kế. Đang chờ kết quả Windows CI, chưa ghi là đã đạt. API/extension peer/Google dùng fixture được ghi rõ trong report.
+
 # Bản sửa 0.1.1
 
 - Mã cố định/copy, application heartbeat, token reconnect, tự nhận tab và phòng /instructions.

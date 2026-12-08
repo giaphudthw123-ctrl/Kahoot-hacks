@@ -50,3 +50,11 @@ Asset chứa guard `(isInsideCreatorPreview() || e.isTrusted || !isProduction)` 
 4. Google nền và dọn tab; đo tỷ lệ đúng/độ trễ thay vì giả định.
 
 Build thành công và fixture đạt không chứng minh các mục trên đã hoạt động trên dịch vụ thật.
+
+## Cổng nghiệm thu desktop Windows trước Release
+
+Workflow đã bổ sung hai cổng bắt buộc: `npm run test:desktop` trên Windows, và cùng kịch bản chạy lại bằng `release/win-unpacked/Kahoot Assistant.exe` sau đóng gói. Nếu một cổng lỗi thì không phát hành. Artifact evidence chứa JSON phân biệt thật/fixture và ảnh giao diện.
+
+Windows-only scenario kiểm tra cấu hình vừa nhập (không bấm Save trước), clipboard, Windows safeStorage qua restart thật, code/token giữ nguyên, Start trong lobby, gửi đáp án, nối lại không gửi trùng, quota → Google, không gọi lại API khi quota và chỉ bật lại sau test thành công. Native app/tray được khởi tạo; thao tác click menu khay và toàn bộ Brave/Kahoot thật vẫn chưa được tự động hóa.
+
+Request API, extension peer và đáp án Google trong scenario là fixture, không phải dịch vụ thật. Không dùng key từ chat/ảnh. Chỉ được ghi nhận cổng Windows đã đạt sau khi run tương ứng thành công; Linux skip không tính là đạt.

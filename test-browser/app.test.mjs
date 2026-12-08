@@ -8,14 +8,20 @@ import { WebSocket } from 'ws';
 
 test('Electron UI: preload, state, config validation, code rotation and hide-on-close', { timeout: 30000 }, async t => {
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'kahoot-electron-'));
-  t.after(() => fs.rm(profile, { force: true, recursive: true }));
-  const application = await electron.launch({ args: ['.', '--no-sandbox', '--ozone-platform=headless', '--disable-gpu', '--kahoot-headless-test'],
+  let application, ws;
+  t.after(async () => { ws?.terminate(); if (application) await application.close(); await fs.rm(profile, { force: true, recursive: true, maxRetries: 5, retryDelay: 200 }); });
+  const args = ['.', '--no-sandbox', '--disable-gpu'];
+  if (process.platform === 'linux') args.push('--ozone-platform=headless', '--kahoot-headless-test');
+  application = await electron.launch({ args,
     env: { ...process.env, KAHOOT_PROFILE_PATH: profile },
   });
-  t.after(() => application.close());
   let page;
-  for (const candidate of application.windows()) if (candidate.url().endsWith('/index.html')) page = candidate;
-  if (!page) page = await application.waitForEvent('window', { predicate: candidate => candidate.url().endsWith('/index.html') });
+  const windowDeadline = Date.now() + 15000;
+  while (!page && Date.now() < windowDeadline) {
+    page = application.windows().find(candidate => candidate.url().endsWith('/index.html'));
+    if (!page) await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  assert.ok(page, 'main window must navigate to index.html');
   await page.waitForSelector('#pair-code');
   await page.waitForFunction(() => document.querySelector('#pair-code').textContent.length > 5);
   assert.equal(await page.title(), 'Kahoot Assistant');
@@ -33,8 +39,7 @@ test('Electron UI: preload, state, config validation, code rotation and hide-on-
   const code = await page.locator('#pair-code').textContent();
   assert.equal(await application.evaluate(({ clipboard }) => clipboard.readText()), code);
   // A real local socket simulates the extension protocol, not a fake UI connection flag.
-  const ws = new WebSocket('ws://127.0.0.1:43127/bridge', { origin: `chrome-extension://${'a'.repeat(32)}` });
-  t.after(() => ws.close());
+  ws = new WebSocket('ws://127.0.0.1:43127/bridge', { origin: `chrome-extension://${'a'.repeat(32)}` });
   ws.on('message', raw => {
     const message = JSON.parse(raw.toString());
     if (message.type === 'authenticated') ws.send(JSON.stringify({ type: 'event', name: 'selected', value: { selected: true, protocol: 2, phase: 'lobby', title: 'Đã vào!', tabId: 7, version: '0.1.1' } }));
@@ -61,5 +66,5 @@ test('Electron UI: preload, state, config validation, code rotation and hide-on-
   await page.screenshot({ path: 'release/app-preview.png', fullPage: true });
   await application.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows().find(w => w.webContents.getURL().endsWith('/index.html')).close());
   assert.equal(await application.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows().find(w => w.webContents.getURL().endsWith('/index.html')).isVisible()), false);
-  // Native tray creation is intentionally disabled in this headless check, not validated here.
+  // Linux disables native tray in headless mode. Windows creates the real tray; clicking the shell tray menu is not exercised.
 });

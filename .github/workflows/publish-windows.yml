@@ -34,6 +34,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run Windows desktop scenarios before publishing
+        run: npm run test:desktop
+      - name: Save Windows desktop evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-desktop-verification
+          path: release/windows-desktop*
+          if-no-files-found: warn
       - name: Build Windows and extension ZIPs
         run: |
           npm run dist:win
@@ -42,6 +51,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git archive --format=zip --output=release/Kahoot-Assistant-Source.zip HEAD
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run the packaged Windows executable before publishing
+        run: |
+          $env:KAHOOT_ELECTRON_PATH = (Resolve-Path "release/win-unpacked/Kahoot Assistant.exe").Path
+          node --test test-browser/desktop-windows.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Save packaged executable evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-packaged-verification
+          path: release/windows-desktop*
+          if-no-files-found: warn
       - name: Write checksums
         run: |
           $lines = Get-ChildItem release/*.zip | ForEach-Object {
@@ -55,6 +76,8 @@ jobs:
           path: |
             release/*.zip
             release/SHA256SUMS.txt
+            release/windows-desktop-verification.json
+            release/windows-desktop-preview.png
           if-no-files-found: error
       - name: Publish prerelease with download assets
         env:
