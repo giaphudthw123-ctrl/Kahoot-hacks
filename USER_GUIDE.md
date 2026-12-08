@@ -1,8 +1,8 @@
-# Hướng dẫn dùng bản thử nghiệm 0.1.2
+# Hướng dẫn dùng bản thử nghiệm 0.1.3
 
 ## Cài trên Windows
 
-1. Giải nén toàn bộ `Kahoot-Assistant-0.1.2-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
+1. Giải nén toàn bộ `Kahoot-Assistant-0.1.3-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
 2. Mở `Kahoot Assistant.exe`. Không cần cài Node.js để dùng gói Windows.
 3. Mở Brave → `brave://extensions` → Developer mode → **Load unpacked** → chọn thư mục `extension` nằm cạnh exe.
 4. Tải lại tab Kahoot nếu đã mở trước khi cài extension.
@@ -23,7 +23,7 @@ Gói zip là bản Windows x64 dạng thư mục nén. Nếu dùng bộ cài `.e
 2. Trong app nhập PIN, nickname rồi **Bắt đầu**. Nickname phải đáp ứng giới hạn thực tế của phòng, thường là 15 ký tự.
 3. Brave hiện thông báo debugger. Công cụ dùng quyền này để gửi chuột/bàn phím trusted, không cần mở DevTools. Mở DevTools cùng tab hoặc hủy debugger có thể khiến công cụ dừng.
 4. Khi thấy đủ câu hỏi và các lựa chọn bằng chữ, API và Google Search chạy đồng thời. Google mở tab nền, không chuyển tiêu điểm, rồi tự đóng khi câu kết thúc hoặc tác vụ bị hủy.
-5. Đáp án hợp lệ đến trước được dùng. Nếu đọc được đồng hồ, dành biên khoảng 1 giây để thao tác; nếu không, mốc dự phòng là 4 giây kể từ lúc phát hiện câu.
+5. Đáp án hợp lệ đến trước được dùng. Nếu đọc được đồng hồ, dành biên khoảng 1 giây để thao tác; nếu không, mốc dự phòng là 15 giây kể từ lúc phát hiện câu.
 6. Hết thời gian mà chưa có đáp án: chọn ngẫu nhiên với câu có lựa chọn/xếp thứ tự; bỏ qua nhập chữ.
 
 App chỉ điều khiển tab đã chọn. Khi đang ở /instructions hoặc phòng đang mở, app nhận diện lobby và không bắt nhập lại PIN/nickname; nếu chưa nhận diện được, hãy dùng Kết nối tab này. App không tự rời phòng hoặc vào lại sau khi bị loại.
@@ -48,9 +48,9 @@ App chỉ điều khiển tab đã chọn. Khi đang ở /instructions hoặc ph
 ## Cập nhật từ 0.1.0
 
 1. Chọn **Thoát** ở biểu tượng app cũ trong khay hệ thống; đóng cửa sổ thôi chưa thoát.
-2. Giải nén bản 0.1.2 và chạy exe mới; kiểm tra app hiển thị v0.1.2.
-3. Gỡ extension cũ, rồi Load unpacked thư mục extension đi kèm bản 0.1.2. Nếu chỉ bấm Reload ở đường dẫn bản cũ thì vẫn là code cũ.
-4. Tải lại tab Kahoot; extension phải hiện v0.1.2. Bấm Sao chép mã trong app, ghép nối một lần.
+2. Giải nén bản 0.1.3 và chạy exe mới; kiểm tra app hiển thị v0.1.3.
+3. Gỡ extension cũ, rồi Load unpacked thư mục extension đi kèm bản 0.1.3. Nếu chỉ bấm Reload ở đường dẫn bản cũ thì vẫn là code cũ.
+4. Tải lại tab Kahoot; extension phải hiện v0.1.3. Bấm Sao chép mã trong app, ghép nối một lần.
 5. App hiển thị riêng App ↔ Brave, tab Kahoot và chế độ đáp án. Mã ghép nối khác API key AI.
 
 ## Google-only và khi API hết hạn mức
@@ -75,10 +75,16 @@ App chỉ điều khiển tab đã chọn. Khi đang ở /instructions hoặc ph
 
 Báo lỗi bằng trạng thái và thông báo đã che dữ liệu riêng. Không gửi API key, cookie hoặc token ghép nối.
 
-## Chẩn đoán 0.1.2
+## Chẩn đoán 0.1.3
 
 - Cập nhật cả app và extension; thoát app cũ bằng menu khay, nạp thư mục extension mới rồi tải lại Kahoot.
 - App hiển thị **Dữ liệu đọc từ tab**: câu, lựa chọn, nguồn Inspector/CDP và lý do nhường. Ảnh minh họa không ngăn giải câu đủ chữ.
 - Bắt đầu từ trang PIN hoặc nickname. Tên không bị cắt; vượt maxlength thì app báo giới hạn thực tế để bạn sửa.
 - Google đọc AI Overview khi có, đối chiếu nội dung với lựa chọn; Google không bảo đảm hiện tổng quan AI hoặc trả đúng định dạng. Không có kết quả rõ thì tiếp tục chờ API/deadline.
 - AI Overview hiện chỉ hỗ trợ chọn một/đúng-sai. Các kiểu khác vẫn cần API để giải; không có đáp án đến hạn thì dùng dự phòng.
+
+## Thời gian và log đáp án 0.1.3
+
+Không có đồng hồ: chờ tối đa 15 giây từ khi phát hiện câu; chỉ đoán nếu câu vẫn mở. Có đồng hồ hoặc đồng hồ hiện muộn: dùng thời gian phòng, không tự kéo dài câu. Log tách “Google AI Overview trả”, “Kết quả Google thường trả” và “Nút chuẩn bị bấm”, kèm ID/nội dung để kiểm tra ánh xạ.
+
+API 0.1.3 dùng streaming theo mẫu nhà cung cấp. 403 vẫn có thể do quyền truy cập dịch vụ; key tiền tố hmg không bị app chặn. Chỉ nhập key trong app. HTML 403, key không hợp lệ, quota và quyền model có thông báo riêng khi nhà cung cấp trả mã lỗi nhận diện được.

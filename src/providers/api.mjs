@@ -25,8 +25,7 @@ export function buildMessages(q) {
   ];
 }
 
-async function readLimitedJson(response, signal) {
-  const limit = 64 * 1024;
+async function readLimitedJson(response, signal, limit = 64 * 1024) {
   if (Number(response.headers.get('content-length')) > limit) {
     await response.body?.cancel();
     throw new ProviderError('response-too-large');
@@ -54,6 +53,56 @@ async function readLimitedJson(response, signal) {
   }
 }
 
+function serverError(body) {
+  const code = body?.error?.code;
+  if (['insufficient_quota', 'quota_exceeded', 'insufficient_balance'].includes(code)) return 'quota-exceeded';
+  if (code === 'invalid_api_key') return 'invalid-api-key';
+  if (['model_not_found', 'model_not_allowed', 'model_access_denied'].includes(code)) return 'model-access-denied';
+  return null;
+}
+
+async function readStreamingCompletion(response, signal) {
+  const reader = response.body?.getReader();
+  if (!reader) throw new ProviderError('invalid-response');
+  const decoder = new TextDecoder();
+  let buffer = '', content = '', total = 0, finished = false;
+  const consume = event => {
+    const data = event.split('\n').filter(line => line.startsWith('data:')).map(line => line.slice(5).trimStart()).join('\n').trim();
+    if (!data) return;
+    if (data === '[DONE]') { finished = true; return; }
+    const chunk = JSON.parse(data);
+    const error = serverError(chunk);
+    if (error) throw new ProviderError(error);
+    if (chunk.error) throw new ProviderError('invalid-response');
+    const choice = chunk.choices?.find(choice => choice.index == null || choice.index === 0);
+    if (typeof choice?.delta?.content === 'string') content += choice.delta.content;
+    // reasoning_content is not an answer. Wait for the final content/finish event.
+    if (choice?.finish_reason === 'stop') finished = true;
+    else if (choice?.finish_reason != null) throw new ProviderError('invalid-response');
+  };
+  try {
+    while (!finished) {
+      signal?.throwIfAborted();
+      const { value, done } = await reader.read();
+      if (done) {
+        buffer += decoder.decode();
+        if (buffer.trim()) consume(buffer.replace(/\r\n/g, '\n'));
+        break;
+      }
+      total += value.byteLength;
+      if (total > 64 * 1024) throw new ProviderError('response-too-large');
+      buffer += decoder.decode(value, { stream: true });
+      buffer = buffer.replace(/\r\n/g, '\n');
+      let end;
+      while (!finished && (end = buffer.indexOf('\n\n')) !== -1) {
+        const event = buffer.slice(0, end); buffer = buffer.slice(end + 2); consume(event);
+      }
+    }
+    if (!finished || !content) throw new ProviderError('invalid-response');
+    return { choices: [{ message: { content } }] };
+  } finally { try { await reader.cancel(); } catch {} reader.releaseLock(); }
+}
+
 // Provisional OpenAI-compatible adapter. The given supplier has NOT been verified.
 // Use in Electron main only; never ship the key in an extension or renderer.
 export function createApiProvider({ endpoint, model, apiKey, fetchImpl = globalThis.fetch }) {
@@ -70,16 +119,23 @@ export function createApiProvider({ endpoint, model, apiKey, fetchImpl = globalT
       signal?.throwIfAborted();
       const response = await fetchImpl(base.href, {
         method: 'POST', redirect: 'error', signal,
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify({ model, messages: buildMessages(q), stream: false }),
+        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json', Authorization: `Bearer ${apiKey.trim()}` },
+        body: JSON.stringify({ model, messages: buildMessages(q), stream: true }),
       });
       if (!response.ok) {
-        await response.body?.cancel();
+        if (response.status === 403 && response.headers.get('content-type')?.includes('text/html')) {
+          await response.body?.cancel(); throw new ProviderError('http-403-html');
+        }
+        let body;
+        try { body = await readLimitedJson(response, signal, 8192); } catch { /* Keep status when the error is HTML/oversized/non-JSON. */ }
+        const code = serverError(body);
+        if (code) throw new ProviderError(code);
         throw new ProviderError(`http-${response.status}`);
       }
-      const body = await readLimitedJson(response, signal);
-      if (['insufficient_quota', 'quota_exceeded', 'insufficient_balance'].includes(body?.error?.code)) throw new ProviderError('quota-exceeded');
-      if (body?.error?.code === 'invalid_api_key') throw new ProviderError('invalid-api-key');
+      const body = response.headers.get('content-type')?.includes('text/event-stream') ?
+        await readStreamingCompletion(response, signal) : await readLimitedJson(response, signal);
+      const code = serverError(body);
+      if (code) throw new ProviderError(code);
       const content = body?.choices?.[0]?.message?.content;
       if (typeof content !== 'string') throw new ProviderError('invalid-response');
       // Reject prose/markdown rather than extracting a possibly unrelated letter.

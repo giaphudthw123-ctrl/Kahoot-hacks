@@ -72,3 +72,52 @@ test('0.1.1: a provider quota error inside HTTP 200 is recognized without exposi
   const provider = createApiProvider({ ...config, fetchImpl: async () => new Response(JSON.stringify({ error: { code: 'insufficient_quota', message: 'private body' } })) });
   await assert.rejects(provider(question()), error => error.code === 'quota-exceeded' && !error.message.includes('private body'));
 });
+
+const sse = pieces => new Response(new ReadableStream({ start(controller) {
+  for (const piece of pieces) controller.enqueue(typeof piece === 'string' ? new TextEncoder().encode(piece) : piece);
+  controller.close();
+} }), { headers:{'content-type':'text/event-stream'} });
+
+test('0.1.3: hmg-style Bearer keys and stream:true follow the documented OpenAI-compatible request', async () => {
+  let sent;
+  const provider=createApiProvider({...config,apiKey:' hmg-test-only-placeholder ',fetchImpl:async (_url,options)=>{sent=options;return sse([
+    ': keepalive\n\ndata: {"choices":[{"index":0,"delta":{"reasoning_content":"ignore this reasoning"}}]}\n\n',
+    'data: {"choices":[{"index":0,"delta":{"content":"{\\"ids\\":["}}]}\n\n',
+    'data: {"choices":[{"index":0,"delta":{"content":"\\"B\\"]}"},"finish_reason":"stop"}]}\n\n',
+  ]);}});
+  assert.deepEqual(await provider(question()),{ids:['B']});
+  assert.equal(JSON.parse(sent.body).stream,true);
+  assert.equal(sent.headers.Authorization,'Bearer hmg-test-only-placeholder');
+});
+test('0.1.3: SSE preserves UTF-8 characters split between transport chunks and CRLF events', async () => {
+  const payload=new TextEncoder().encode('data: '+JSON.stringify({choices:[{delta:{content:JSON.stringify({text:'Hà Nội'})}}]})+'\r\n\r\ndata: [DONE]\r\n\r\n');
+  const provider=createApiProvider({...config,fetchImpl:async()=>sse([...payload].map(byte=>new Uint8Array([byte])))});
+  assert.deepEqual(await provider(question({kind:'text'})),{text:'Hà Nội'});
+});
+test('0.1.3: truncated, malformed or oversized SSE is not accepted as an answer', async () => {
+  for(const [parts,code] of [
+    [['data: {"choices":[{"delta":{"content":"{\\"ids\\":[\\"B\\"]}"}}]}\n\n'],'invalid-response'],
+    [['data: not-json\n\n'],'request-or-format-error'],
+    [['x'.repeat(65537)],'response-too-large'],
+  ]){
+    const provider=createApiProvider({...config,fetchImpl:async()=>sse(parts)});
+    await assert.rejects(provider(question()),{code});
+  }
+});
+test('0.1.3: error classification never exposes provider bodies or credentials', async () => {
+  for(const [status,body,headers,code] of [
+    [403,'<html>private error body</html>',{'content-type':'text/html'},'http-403-html'],
+    [403,JSON.stringify({error:{code:'model_not_allowed',message:'private error body'}}),{'content-type':'application/json'},'model-access-denied'],
+    [403,JSON.stringify({error:{code:'invalid_api_key',message:'private error body'}}),{'content-type':'application/json'},'invalid-api-key'],
+    [429,JSON.stringify({error:{code:'insufficient_quota',message:'private error body'}}),{'content-type':'application/json'},'quota-exceeded'],
+    [403,'private error body',{},'http-403'],
+  ]){
+    const provider=createApiProvider({...config,fetchImpl:async()=>new Response(body,{status,headers})});
+    await assert.rejects(provider(question()),error=>error.code===code&&!error.message.includes('private error body'));
+  }
+});
+test('0.1.3: a quota error inside SSE is classified and a blocked request is never retried', async () => {
+  let requests=0;
+  const provider=createApiProvider({...config,fetchImpl:async()=>{requests++;return sse(['data: {"error":{"code":"insufficient_quota"}}\n\n']);}});
+  await assert.rejects(provider(question()),{code:'quota-exceeded'});assert.equal(requests,1);
+});

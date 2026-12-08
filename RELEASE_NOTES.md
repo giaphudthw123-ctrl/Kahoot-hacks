@@ -1,17 +1,17 @@
-# Kahoot Assistant 0.1.2 — bản thử nghiệm
+# Kahoot Assistant 0.1.3 — bản thử nghiệm
 
-Sửa luồng nhập PIN → nickname: điền trước khi nút gửi bật, đọc lại giá trị, chờ chuyển trang. Tên dài báo giới hạn thực tế; không tự cắt và không gộp lỗi nhập tên thành mất kết nối.
-
-Đọc DOM qua Inspector/CDP và đối chiếu với ánh xạ nút trước khi giải. App hiển thị câu, các lựa chọn, nguồn đọc và lý do nhường. Câu có đủ chữ vẫn được xử lý khi có ảnh minh họa/footer nickname. Không đọc đáp án ẩn của host.
-
-Google nền đọc AI Overview khi có, ánh xạ nội dung như “goes” sang lựa chọn “B. goes”, hoặc đáp án đúng/sai rõ ràng. Không bảo đảm Google luôn tạo tổng quan AI; kết quả mơ hồ tiếp tục chờ API/deadline. Google matcher chỉ hỗ trợ chọn một/đúng-sai; dạng khác vẫn chờ API hoặc dùng dự phòng.
+- Không đọc được đồng hồ: chờ Google/API tối đa **15 giây**, thay mốc 4 giây. Có đồng hồ thì dùng thời gian phòng; đồng hồ xuất hiện muộn sẽ cập nhật hạn chờ.
+- Đọc riêng `question-countdown__count`, tránh chữ thông báo accessibility khiến app tưởng không có đồng hồ.
+- Ưu tiên Google AI Overview, không trộn với snippet thường; snippet phải liên quan ngữ cảnh câu hỏi. Bỏ nhãn query bị lặp “A. A.”.
+- API dùng `stream: true` và đọc SSE như ví dụ nhà cung cấp; phân biệt lỗi HTML 403, key/quota/model bằng mã lỗi cho phép. Không bảo đảm hết 403 nếu máy chủ vẫn từ chối.
+- Trước khi click kiểm tra ID/nội dung/vị trí nút; log rõ Google trả gì và nút nào được bấm. Tránh mất log xác nhận khi Kahoot chuyển sang answer-sent.
 
 ## Cập nhật
 
-Tải `Kahoot-Assistant-0.1.2-Windows-x64.zip`, giải nén toàn bộ. Thoát app cũ bằng menu khay, mở exe mới, cập nhật cả extension từ thư mục đi kèm và tải lại tab Kahoot. App và popup phải hiển thị 0.1.2. Mã ghép nối cố định, reconnect và Google-only giữ nguyên.
+Tải `Kahoot-Assistant-0.1.3-Windows-x64.zip`, giải nén toàn bộ. Thoát app cũ từ menu khay, cập nhật **cả app và extension**, tải lại tab Kahoot. App/popup phải hiện 0.1.3; mã ghép nối cố định giữ nguyên.
 
-## Kiểm chứng và giới hạn
+## Kiểm chứng
 
-49 unit/integration test và các kịch bản DOM/CDP cục bộ đạt. Đã kiểm tra worker thật, bridge thật, content script thật và trusted input CDP trên DOM fixture: PIN → Hào Việt → lobby, lỗi maxlength và đọc câu qua Inspector. Workflow bắt buộc kiểm tra lại CDP trên Windows, UI Windows và chính exe đã đóng gói trước khi phát hành.
+60 unit/integration tests đạt. Các kịch bản DOM/CDP kiểm tra đúng câu “Does she listen…?”: Google AI A thắng snippet D, click control A dù thứ tự render đổi; wrapper đồng hồ chứa accessibility text vẫn đọc đúng số. CI Windows bắt buộc qua CDP, UI native và exe đóng gói trước phát hành.
 
-Fixture không thay thế nghiệm thu Brave/Kahoot/Google thật. Full unpacked MV3 integration bị chính sách Chromium Cloud chặn nên vẫn chưa xác minh; không tính skip là đạt. Không bảo đảm đúng mọi câu hoặc kịp câu 5 giây. Xem BUGSPEC-0.1.2.md và VERIFICATION.md để biết phạm vi bằng chứng.
+Đây là bằng chứng fixture, chưa phải nghiệm thu trên Brave máy người dùng hoặc Google/Kahoot live. Không thể chờ 15 giây nếu host đóng câu sớm hơn. Không bảo đảm đúng mọi câu hoặc Google luôn tạo AI Overview. Xem BUGSPEC-0.1.3.md và VERIFICATION.md.

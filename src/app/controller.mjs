@@ -104,7 +104,7 @@ export class AppController extends EventEmitter {
           catch (error) {
             if (!context.signal.aborted) {
               const code = error.code ?? 'request-error';
-              if (['http-401', 'http-402', 'http-403', 'http-429', 'quota-exceeded', 'invalid-api-key'].includes(code)) {
+              if (['http-401', 'http-402', 'http-403', 'http-403-html', 'http-429', 'quota-exceeded', 'invalid-api-key', 'model-access-denied'].includes(code)) {
                 this.apiBlocked = code;
                 this.update({ apiMode: 'google', apiBlocked: code });
                 this.emit('api-blocked', code);
@@ -165,8 +165,18 @@ export class AppController extends EventEmitter {
         'join-timeout': 'Hết thời gian chờ vào phòng. Kiểm tra PIN/nickname trong Brave.' };
       this.stop(messages[value.code] ?? 'Chưa hoàn tất nhập PIN/nickname. Kết nối app vẫn còn; kiểm tra tab rồi thử lại.'); return;
     }
+    if (name === 'search-evidence' || name === 'choice-target') {
+      if (value.questionId !== this.state.reading?.questionId) return;
+      const texts = name === 'choice-target' ? [`${value.id} → ${value.text}`] : (value.ids ?? []).map((id,i) => `${id} → ${value.texts?.[i] ?? ''}`);
+      this.log(`${name === 'choice-target' ? 'Nút chuẩn bị bấm' : value.kind === 'ai-overview' ? 'Google AI Overview trả' : 'Kết quả Google thường trả'}: ${texts.join(' | ').slice(0,1000)}`); return;
+    }
     if (name === 'manual') { this.coordinator.manualAnswer(); this.log('Bạn đã thao tác; nhường câu hiện tại cho bạn.'); return; }
     if (name === 'notice') { this.log('Câu này cần bạn tự trả lời.', true); return; }
+    if (name === 'question-time') {
+      const transit = Date.now() - value.emittedWallMs;
+      if (value.questionId !== this.state.reading?.questionId || !Number.isFinite(value.remainingMs) || value.remainingMs < 0 || value.remainingMs > 3600000 || !Number.isFinite(transit) || transit < -500) return;
+      this.coordinator.updateDeadline({ sessionId: this.session, questionId: value.questionId, expiresAt: performance.now() + value.remainingMs - Math.max(0,transit) }); return;
+    }
     if (name === 'read-error') {
       this.coordinator.stop('inspector-read-error');
       this.update({ reading: null });
@@ -175,7 +185,7 @@ export class AppController extends EventEmitter {
     }
     if (name === 'phase') {
       if (['ended', 'removed', 'lost'].includes(value.phase)) this.stop('Trận đã kết thúc hoặc không còn kết nối phòng.');
-      else if (value.phase !== 'question') this.coordinator.stop('phase-changed');
+      else if (value.phase !== 'question') this.coordinator.phaseChanged(value.phase);
       if (value.phase !== 'question') this.update({ reading: null, readError: null });
       return;
     }
@@ -197,8 +207,8 @@ export class AppController extends EventEmitter {
         now + value.remainingMs - Math.max(0, transit) : null,
       minSelections: value.minSelections, maxSelections: value.maxSelections,
     };
-    this.update({ readError: null, reading: { prompt: q.prompt, options: q.options, source: value.source === 'inspector' ? 'Inspector / CDP' : 'Content DOM', manualReason: value.manualReason ?? null } });
-    this.log(`Đã đọc câu hỏi (${q.options.length} lựa chọn). Đang tìm đáp án.`);
+    this.update({ readError: null, reading: { questionId: q.questionId, prompt: q.prompt, options: q.options, source: value.source === 'inspector' ? 'Inspector / CDP' : 'Content DOM', manualReason: value.manualReason ?? null } });
+    this.log(`Đã đọc câu hỏi (${q.options.length} lựa chọn). ${q.expiresAt == null ? 'Chờ tối đa 15 giây vì chưa đọc được đồng hồ.' : 'Chờ theo đồng hồ Kahoot.'} Đang tìm đáp án.`);
     const epoch = this.epoch;
     try {
       const result = await this.coordinator.begin(q);
@@ -210,7 +220,7 @@ export class AppController extends EventEmitter {
           'media-required': 'Câu này đang được đánh dấu cần ảnh/âm thanh/video: bạn tự trả lời.' };
         this.log(reasons[value.manualReason] ?? 'Câu này chưa được nhận diện đầy đủ: bạn tự trả lời.', true);
       }
-      else if (result.status === 'submitted') this.log(`Đã gửi đáp án từ ${result.source === 'random' ? 'lựa chọn ngẫu nhiên' : result.source}.`);
+      else if (result.status === 'submitted') this.log(`Đã gửi đáp án từ ${result.source === 'random' ? 'lựa chọn ngẫu nhiên' : result.source}: ${result.answer.ids ? q.options.filter(o => result.answer.ids.includes(o.id)).map(o => `${o.id} → ${o.text}`).join(' | ') : result.answer.text}.`);
       else this.log(`Xử lý câu: ${result.reason ?? result.status}.`);
     } catch { this.log('Không đọc được câu hiện tại; bạn tự trả lời câu này.', true); }
   }

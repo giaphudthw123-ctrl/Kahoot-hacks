@@ -30,6 +30,23 @@ export class Coordinator {
 
   manualAnswer() { this.stop('manual-answer'); }
 
+  phaseChanged(phase) {
+    // Kahoot can show "answer sent" before the debugger transaction confirms it.
+    if (phase === 'waiting' && this.#current?.state === 'committing') return;
+    this.stop('phase-changed');
+  }
+
+  updateDeadline({ sessionId, questionId, expiresAt }) {
+    const job = this.#current;
+    if (!job || !this.#isLive(job) || job.state !== 'solving' || job.q.sessionId !== sessionId ||
+        job.q.questionId !== questionId || !Number.isFinite(expiresAt)) return;
+    // A clock first rendered late replaces the fallback. Later updates may shorten,
+    // but must never extend an already observed room deadline.
+    job.q.expiresAt = job.q.expiresAt == null ? expiresAt : Math.min(job.q.expiresAt, expiresAt);
+    job.deadline = job.q.expiresAt - 1000;
+    this.#armDeadline(job);
+  }
+
   begin(input) {
     // Callers create a fresh sessionId on reconnect; ordinary DOM updates retain it.
     const key = JSON.stringify([input?.sessionId, input?.questionId]);
@@ -45,7 +62,7 @@ export class Coordinator {
     this.#seen.add(key);
     // Detach the snapshot from caller mutations during a pending request.
     const q = structuredClone(input);
-    const deadline = q.expiresAt == null ? q.detectedAt + 4000 : q.expiresAt - 1000;
+    const deadline = q.expiresAt == null ? q.detectedAt + 15000 : q.expiresAt - 1000;
     if (deadline <= this.#clock.now()) return Promise.resolve({ status: 'skipped', reason: 'deadline-passed' });
     let resolve;
     const result = new Promise(done => { resolve = done; });
@@ -55,18 +72,13 @@ export class Coordinator {
       deadline,
     };
     this.#current = job;
-    job.timer = this.#clock.setTimeout(() => {
-      if (!this.#isLive(job) || job.state !== 'solving') return;
-      const answer = fallbackAnswer(q, this.#random);
-      if (!answer) this.#finish(job, { status: 'skipped', reason: 'no-text-fallback' });
-      else void this.#commit(job, answer, 'random');
-    }, deadline - this.#clock.now());
+    this.#armDeadline(job);
     for (const source of ['api', 'google']) {
       Promise.resolve().then(() => {
         if (!this.#isLive(job) || job.work.signal.aborted) return null;
         return this.#providers[source](structuredClone(q), { signal: job.work.signal });
       }).then(candidate => {
-        if (!this.#isLive(job) || job.state !== 'solving' || this.#clock.now() >= deadline) return;
+        if (!this.#isLive(job) || job.state !== 'solving' || this.#clock.now() >= job.deadline) return;
         const answer = validateAnswer(q, candidate);
         if (answer) void this.#commit(job, answer, source);
       }).catch(() => {
@@ -78,6 +90,16 @@ export class Coordinator {
   }
 
   #isLive(job) { return this.#current === job && !job.done && !job.lifecycle.signal.aborted; }
+
+  #armDeadline(job) {
+    this.#clock.clearTimeout(job.timer);
+    job.timer = this.#clock.setTimeout(() => {
+      if (!this.#isLive(job) || job.state !== 'solving') return;
+      const answer = fallbackAnswer(job.q, this.#random);
+      if (!answer) this.#finish(job, { status: 'skipped', reason: 'no-text-fallback' });
+      else void this.#commit(job, answer, 'random');
+    }, Math.max(0, job.deadline - this.#clock.now()));
+  }
 
   async #commit(job, answer, source) {
     if (!this.#isLive(job) || job.state !== 'solving') return;

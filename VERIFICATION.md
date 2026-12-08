@@ -1,3 +1,13 @@
+# Kiểm chứng bổ sung 0.1.3
+
+55/60 unit/integration tests đạt; kiểm tra fallback 15 giây, Google đến sau giây 4, cập nhật đồng hồ muộn/không kéo dài hạn và không hủy xác nhận click ở phase answer-sent. Matcher có hai regression tái hiện lỗi trước khi sửa: snippet D đơn lẻ được nhận nhầm và AI A bị trộn với snippet D.
+
+DOM/CDP fixture bổ sung đúng câu nhạc của người dùng: worker search nhận AI A thay vì snippet D, xác minh điểm bấm rồi trusted Input chọn control A ngay cả khi A nằm cuối DOM. Đồng hồ có numeric child + accessibility text vẫn đọc đúng và gửi cập nhật thời gian về bridge.
+
+Kết quả Windows 0.1.3 cần đối chiếu Actions run của bản phát hành. Bằng chứng 0.1.2/0.1.1 dưới đây là lịch sử. Test API mới dùng key giả dạng hmg và SSE fixture: request stream:true, CRLF/UTF-8 qua từng byte, dữ liệu thiếu/hỏng/quá lớn, phân loại 403/key/quota/model và không lộ raw body. Không gọi bằng key thật. Windows desktop fixture đã chuyển sang SSE. Các test này không xác minh Google/Kahoot live hoặc extension Brave trên máy người dùng.
+
+---
+
 # Kiểm chứng bổ sung 0.1.2
 
 Ngày 08/12/2026. `npm run check` đạt; 49/49 unit/integration tests đạt. Browser suite: 5 đạt, 2 skip (Windows-only và full unpacked MV3 bị policy Cloud chặn).

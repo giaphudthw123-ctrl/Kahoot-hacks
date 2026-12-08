@@ -51,7 +51,8 @@ export function readPage(doc = document) {
     });
   }
   if (entries.some(e => !e.text) || entries.length > 20) kind = 'unsupported';
-  const timerText = text(first(doc, sel('question-countdown')));
+  // The wrapper includes an accessibility announcement/footer as well as digits.
+  const timerText = text(first(doc, sel('question-countdown__count')) ?? first(doc, sel('question-countdown')));
   const timer = /^\d+(?:[.,]\d+)?$/.test(timerText) ? Number(timerText.replace(',', '.')) * 1000 : null;
   const count = text(first(doc, sel('question-index-counter')));
   const fingerprint = JSON.stringify([count, kind, titleText, entries.map(({ id, text }) => [id, text]).sort()]);
@@ -132,5 +133,5 @@ export function prepareAction(page, operation, answer) {
     if (!checkbox) throw new Error('unknown-selection-state');
     if (checkbox.checked === answer.selected) return { skip: true };
   }
-  return { point: pointFor(entry.node) };
+  return { point: pointFor(entry.node), target: { id: entry.id, text: entry.text } };
 }

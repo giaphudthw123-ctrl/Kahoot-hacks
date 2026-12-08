@@ -18,7 +18,13 @@
       return;
     }
     lastPhase = 'question';
-    if (current?.fingerprint === page.fingerprint && !current.retry) return;
+    if (current?.fingerprint === page.fingerprint && !current.retry) {
+      if (Number.isFinite(page.remainingMs) && current.lastRemainingMs !== page.remainingMs) {
+        current.lastRemainingMs = page.remainingMs;
+        send('question-time', { sessionId, questionId: current.questionId, remainingMs: page.remainingMs, emittedWallMs: Date.now() });
+      }
+      return;
+    }
     // Stable IDs survive a bridge/worker reconnect. A repeated old question must not be sent twice.
     if (current?.fingerprint !== page.fingerprint) {
       let hash = 14695981039346656037n;
@@ -27,7 +33,7 @@
         submitted: false, claimed: null, kind: page.kind };
       manual = false;
     }
-    current.retry = false;
+    current.retry = false; current.lastRemainingMs = page.remainingMs;
     send('snapshot', { sessionId, questionId: current.questionId, kind: page.kind, prompt: page.prompt,
       options: page.options, hasMedia: page.hasMedia, manualReason: page.manualReason, remainingMs: page.remainingMs, fingerprint: page.fingerprint,
       detectedWallMs: current.detectedWallMs, emittedWallMs: Date.now() });
@@ -80,6 +86,14 @@
         const page = requireQuestion(message);
         if (!executing || current.claimed !== message.transactionId) throw new Error('not-claimed');
         respond({ ok: true, value: prepareAction(page, message.operation, message.part ?? message.answer) }); return;
+      }
+      if (message.type === 'verify-choice-point') {
+        const page = requireQuestion(message);
+        if (!executing || current.claimed !== message.transactionId) throw new Error('not-claimed');
+        const entry = page.entries.find(e => e.id === message.id);
+        const top = document.elementFromPoint(message.point?.x, message.point?.y);
+        if (!entry || entry.text !== message.text || !top || !(entry.node === top || entry.node.contains(top))) throw new Error('choice-target-mismatch');
+        respond({ ok: true }); return;
       }
       if (message.type === 'choice-ids' || message.type === 'verify-order') {
         const page = requireQuestion(message);

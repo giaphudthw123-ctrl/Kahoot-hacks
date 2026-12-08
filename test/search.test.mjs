@@ -15,7 +15,7 @@ test('FR-04: direct answer text maps to option ID, not a letter scraped from a p
 });
 test('FR-04: an ordinary snippet requires an explicit answer cue', () => {
   assert.equal(matchEvidence(question(), [{ kind: 'snippet', text: 'Hà Nội và những điều thú vị' }]), null);
-  assert.deepEqual(matchEvidence(question(), [{ kind: 'snippet', text: 'Câu hỏi về Huế. Đáp án đúng là: Hà Nội.' }]), { ids: ['B'] });
+  assert.deepEqual(matchEvidence(question(), [{ kind: 'snippet', text: 'Thủ đô Việt Nam là gì? Đáp án đúng là: Hà Nội.' }]), { ids: ['B'] });
 });
 test('FR-04: conflicts, all choices and unsupported reasoning remain unknown', () => {
   assert.equal(matchEvidence(question(), [{ kind: 'direct', text: 'Huế hay Hà Nội?' }]), null);
@@ -45,4 +45,16 @@ test('0.1.2: boolean AI answer requires an answer statement or exact first answe
   assert.deepEqual(matchEvidence(q, [{ kind: 'ai-overview', text: 'Đáp án đúng là Đúng.' }]), { ids: ['A'] });
   assert.deepEqual(matchEvidence(q, [{ kind: 'ai-overview', text: 'Sai.\nGiải thích bên dưới.' }]), { ids: ['B'] });
   assert.equal(matchEvidence(q, [{ kind: 'ai-overview', text: 'Câu hỏi gồm hai lựa chọn đúng hoặc sai.' }]), null);
+});
+
+const musicQuestion = () => question({ prompt: '7. _____ she _____ to music every evening?', options: [
+  { id: 'A', text: 'A. Does, listen' }, { id: 'B', text: 'B. Do, listen' },
+  { id: 'C', text: 'C. Is, listening' }, { id: 'D', text: 'D. Are, listening' },
+] });
+test('0.1.3 regression: Google AI A must beat an unrelated direct snippet D', () => {
+  const blocks = [{kind:'direct',text:'Are, listening'}, {kind:'ai-overview',text:'Thông tin tổng quan do AI tạo\nĐáp án đúng là A. Does, listen.\nCâu hoàn chỉnh: Does she listen to music every evening?'}];
+  assert.deepEqual(matchEvidence(musicQuestion(),blocks),{ids:['A']});
+});
+test('0.1.3 regression: an isolated direct snippet D cannot answer the music question before AI loads', () => {
+  assert.equal(matchEvidence(musicQuestion(),[{kind:'direct',text:'Are, listening'}]),null);
 });

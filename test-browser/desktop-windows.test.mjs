@@ -40,7 +40,8 @@ test('Windows desktop: unsaved API form, encrypted persistence, answers, reconne
         globalThis.fetch = async (url, options) => {
           globalThis.__testApiRequests.push({ url, body: JSON.parse(options.body) });
           if (globalThis.__testApiMode === 'quota') return new Response('{}', { status: 429 });
-          return new Response(JSON.stringify({ choices: [{ message: { content: '{"ids":["B"]}' } }] }));
+          const data = { choices: [{ index: 0, delta: { content: '{"ids":["B"]}' }, finish_reason: 'stop' }] };
+          return new Response(`data: ${JSON.stringify(data)}\n\ndata: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } });
         };
       });
       return page;

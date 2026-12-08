@@ -68,6 +68,8 @@ Cả khả năng tương thích, model và hạn mức do nhà cung cấp quản
 
 Prompt đưa câu hỏi và đủ lựa chọn với ID ổn định A/B/C/D…; yêu cầu đầu ra có cấu trúc theo loại câu. Trắc nghiệm trả ID; chọn nhiều trả tập ID; xếp thứ tự trả một hoán vị đầy đủ; nhập chữ trả chuỗi văn bản. Không dùng nhãn màu để suy ra ý nghĩa đáp án. Nội dung câu hỏi và kết quả web là dữ liệu, không phải lệnh thay đổi cấu hình hay hành vi app.
 
+Transport OpenAI-compatible: hỗ trợ SSE với `stream:true`, giữ đọc JSON khi server trả JSON. Lỗi 403 là lỗi dịch vụ từ chối, không tự suy ra tiền tố key không được hỗ trợ; không tự retry để vượt quyền truy cập.
+
 ### FR-04 — Google Search
 
 Extension mở tab nền do chính nó tạo, tìm câu hỏi và các lựa chọn gắn nhãn. Có thể kèm yêu cầu “trả về A/B/C/D”, nhưng không coi việc Google tuân thủ prompt là điều kiện có sẵn.
@@ -81,7 +83,7 @@ CAPTCHA, trang đồng ý, bị chặn, DOM không nhận diện được: báo 
 ### FR-05 — Hạn chót và dự phòng
 
 - Đọc được đồng hồ: dùng thời gian còn lại, dành biên an toàn để bấm trước khi hết hạn. Đề xuất ban đầu 1 giây; hiệu chỉnh theo thực nghiệm.
-- Không đọc được đồng hồ: hạn dự phòng là 4 giây từ lúc phát hiện câu hỏi, không phải từ khi API bắt đầu.
+- Không đọc được đồng hồ: hạn dự phòng là 15 giây từ lúc phát hiện câu hỏi, không phải từ khi API bắt đầu.
 - Hết hạn mà chưa có kết quả: chọn ngẫu nhiên một lựa chọn cho chọn một/đúng-sai; một tập lựa chọn hợp lệ cho chọn nhiều; hoán vị ngẫu nhiên cho xếp thứ tự; bỏ qua nhập chữ.
 - Không áp dụng ngẫu nhiên cho khảo sát, ý kiến hoặc câu đa phương tiện đã dành cho người dùng.
 - Nếu giao diện không cho phép thao tác hoặc đã hết giờ: không bấm muộn.
@@ -115,7 +117,7 @@ Mất kết nối app/extension, mất phòng hoặc bị host loại: chuyển 
 | AC-02 | Từng loại câu công bố hỗ trợ đọc được dữ liệu và thao tác đúng trên fixture lẫn phòng thật được phép. |
 | AC-03 | API nhanh hơn hoặc Google nhanh hơn đều chỉ tạo một giao dịch đáp án. |
 | AC-04 | Kết quả sai định dạng, ID ngoài danh sách, hoán vị thiếu/trùng hoặc Google mơ hồ không được dùng. |
-| AC-05 | Đồng hồ thực tế điều khiển hạn chót; không có đồng hồ thì áp dụng mốc 4 giây. |
+| AC-05 | Đồng hồ thực tế điều khiển hạn chót; không có đồng hồ thì áp dụng mốc 15 giây. |
 | AC-06 | Lỗi cả hai nhánh dẫn tới dự phòng đúng loại; không thao tác sau khi hết giờ. |
 | AC-07 | Dừng, đổi câu và người dùng trả lời tay vô hiệu hóa kết quả đang chờ. |
 | AC-08 | Câu đa phương tiện/khảo sát nhường người dùng, thông báo tạm thời; câu sau tự tiếp tục. |

@@ -11,7 +11,7 @@ test('0.1.2: real CDP reads English and boolean DOM despite footer and illustrat
   const page = await browser.newPage();
   const cdp = await page.context().newCDPSession(page);
   const source = await fs.readFile('extension/adapter.mjs', 'utf8');
-  await page.setContent('<style>button{display:block;padding:20px}img{width:50px;height:50px}</style><h1 data-testid="question-title">1. She _____ to school every morning at 7 a.m.</h1><div class="media-holder"><img alt="Theme"></div><div id="answers"></div><footer data-functional-selector="nickname">Hào Việt</footer>');
+  await page.setContent('<style>button{display:block;padding:20px}img{width:50px;height:50px}</style><h1 data-testid="question-title">1. She _____ to school every morning at 7 a.m.</h1><div class="media-holder"><img alt="Theme"></div><div id="answers"></div><footer data-functional-selector="nickname">Hào Việt</footer><div data-functional-selector="question-countdown"><span>15 seconds remaining</span><span data-functional-selector="question-countdown__count">15</span></div>');
   await page.evaluate(async source => {
     window.adapter = await import(`data:text/javascript;base64,${btoa(unescape(encodeURIComponent(source)))}`);
     ['A. go','B. goes','C. is going','D. going'].forEach((text,index) => {
@@ -23,7 +23,7 @@ test('0.1.2: real CDP reads English and boolean DOM despite footer and illustrat
   const read = async () => (await cdp.send('Runtime.evaluate', { expression: inspectorExpression(), returnByValue: true })).result.value;
   let snapshot = await read();
   assert.equal(snapshot.phase, 'question'); assert.equal(snapshot.options.length, 4); assert.equal(snapshot.hasMedia, false); assert.equal(snapshot.manualReason, null);
-  assert.equal(snapshot.prompt, '1. She _____ to school every morning at 7 a.m.');
+  assert.equal(snapshot.prompt, '1. She _____ to school every morning at 7 a.m.'); assert.equal(snapshot.remainingMs,15000);
   assert.equal(snapshot.fingerprint, await page.evaluate(() => window.adapter.readPage().fingerprint));
   const action = await page.evaluate(() => window.adapter.prepareAction(window.adapter.readPage(), 'choice', { id: 'B' }));
   await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...action.point, button: 'left', clickCount: 1 });
@@ -85,7 +85,8 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
     storage:{ local:{get:async()=>storage,set:async value=>Object.assign(storage,value)},session:{get:async()=>({}),set:async()=>{}} },
     scripting:{executeScript:async()=>{}},
     tabs:{ query:async()=>[{id:7,url:'https://kahoot.it/join',title:'Kahoot'}],get:async()=>({id:7,url:'https://kahoot.it/join',title:'Kahoot'}),
-      sendMessage:(_id,message)=>page.evaluate(({message,extensionId})=>new Promise(resolve=>window.__contentHandlers[0](message,{id:extensionId},resolve)),{message,extensionId}),
+      create:async()=>({id:8}),
+      sendMessage:(_id,message)=>_id===8 ? Promise.resolve({blocked:false,blocks:[{kind:'direct',text:'Are, listening'},{kind:'ai-overview',text:'Thông tin tổng quan do AI tạo\nĐáp án đúng là A. Does, listen.\nCâu hoàn chỉnh: Does she listen to music every evening?'}]}) : page.evaluate(({message,extensionId})=>new Promise(resolve=>window.__contentHandlers[0](message,{id:extensionId},resolve)),{message,extensionId}),
       remove:async()=>{},onRemoved:ignoreEvent(),onUpdated:ignoreEvent() },
     debugger:{attach:async()=>{},detach:async()=>{},sendCommand:(_source,method,params)=>cdp.send(method,params),onDetach:ignoreEvent()},
     alarms:{create:async()=>{},onAlarm:ignoreEvent()},
@@ -115,5 +116,27 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
   await page.evaluate(()=>window.setQuestion('single'));
   const snapshot=await snapshotPromise;
   assert.equal(snapshot.source,'inspector'); assert.equal(snapshot.prompt,'Thủ đô Việt Nam là gì?'); assert.equal(snapshot.options.length,3);
+  const musicSnapshot = new Promise(resolve=>bridge.on('event',e=>{if(e.name==='snapshot' && e.value.prompt.startsWith('7.'))resolve(e.value);}));
+  await page.evaluate(()=>{
+    window.setQuestion('single',20);
+    document.querySelector('[data-functional-selector="block-title"]').textContent='7. _____ she _____ to music every evening?';
+    const answers=document.querySelector('#answers'); answers.style.display='grid'; answers.style.gridTemplateColumns='1fr 1fr'; answers.innerHTML='';
+    // Deliberately render D before A: visual/DOM ordering must not replace control IDs.
+    for(const index of [3,1,2,0]) {
+      const button=document.createElement('button'); button.dataset.functionalSelector=`answer-${index}`;
+      button.textContent=['A. Does, listen','B. Do, listen','C. Is, listening','D. Are, listening'][index];
+      button.onclick=e=>{if(!e.isTrusted)return;window.musicSelection=index;const feedback=document.createElement('p');feedback.dataset.functionalSelector='answer-sent-feedback';feedback.textContent='Answer sent';document.body.append(feedback);};
+      answers.append(button);
+    }
+  });
+  const music=await musicSnapshot;
+  const timeUpdate=new Promise(resolve=>bridge.on('event',e=>{if(e.name==='question-time')resolve(e.value);}));
+  await page.evaluate(()=>document.querySelector('[data-functional-selector="question-countdown"]').innerHTML='<span>12 seconds remaining</span><span data-functional-selector="question-countdown__count">12</span>');
+  assert.equal((await timeUpdate).remainingMs,12000);
+  const answer=await bridge.request('search',music);
+  assert.deepEqual(answer,{ids:['A']});
+  const submitted=await bridge.request('submit',{sessionId:'nickname-only',questionId:music.questionId,transactionId:'music-A',answer});
+  assert.equal(submitted.submitted,true);
+  assert.equal(await page.evaluate(()=>window.musicSelection),0,'Google A must click Does, listen even if A is rendered last');
   await bridge.request('stop');
 });

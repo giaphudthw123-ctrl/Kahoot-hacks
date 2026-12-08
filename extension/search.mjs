@@ -29,7 +29,7 @@ function overviewAnswer(question, value) {
   return found.length === 1 ? found[0].id : null;
 }
 export function searchUrl(question) {
-  const choices = question.options.map(o => `${o.id}. ${o.text}`).join(' | ');
+  const choices = question.options.map(o => `${o.id}. ${optionText(o.text)}`).join(' | ');
   const query = `${question.prompt} ${choices} Chọn đáp án đúng. Trả về ký tự A, B, C, D tương ứng và nội dung đáp án.`;
   const url = new URL('https://www.google.com/search');
   url.searchParams.set('q', query.slice(0, 6000)); return url.href;
@@ -39,16 +39,22 @@ export function searchUrl(question) {
 // unsupported or ambiguous evidence; never choose solely from query-term matches.
 export function matchEvidence(question, blocks) {
   if (!['single', 'boolean'].includes(question.kind)) return null;
+  const overviews = blocks.filter(block => block?.kind === 'ai-overview' && typeof block.text === 'string' && block.text.length <= 12000);
+  if (overviews.length) {
+    const ids = new Set(overviews.map(block => overviewAnswer(question, block.text)).filter(Boolean));
+    // Wait for the AI answer to become clear; ordinary snippets must not race it.
+    return ids.size === 1 ? { ids: [...ids] } : null;
+  }
   const negatedQuestion = /(?:\bnot\b|\bexcept\b|không|ngoại trừ)/iu.test(question.prompt);
   const matches = new Set();
   for (const block of blocks) {
     if (!block || typeof block.text !== 'string' || block.text.length > 12000) continue;
-    if (block.kind === 'ai-overview') {
-      const id = overviewAnswer(question, block.text);
-      if (id) matches.add(id);
-      continue;
-    }
     if (negatedQuestion || block.text.length > 3000) continue;
+    // A result about another question may contain one of the same short choices.
+    const stopwords = new Set(['what','which','the','is','are','does','do','a','an','to','of','là','gì','nào','câu','hỏi','đáp','án','đúng']);
+    const terms = [...new Set(normalize(question.prompt).split(' ').filter(t => t.length >= 2 && !stopwords.has(t)))];
+    const context = ` ${normalize(block.text)} `;
+    if (!terms.length || terms.filter(term => context.includes(` ${term} `)).length < Math.min(2, terms.length)) continue;
     let evidence = block.text;
     if (/(?:\bnot\b|\bexcept\b|không|ngoại trừ)/iu.test(evidence)) continue;
     if (block.kind !== 'direct') {

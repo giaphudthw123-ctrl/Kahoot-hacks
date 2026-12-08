@@ -57,10 +57,10 @@ test('AC-04: invalid or unknown result does not beat a later valid result', asyn
   assert.equal((await result).source, 'api');
 });
 
-test('AC-05/06: no timer uses 4 seconds from detection, not provider start', async () => {
+test('AC-05/06: no timer uses 15 seconds from detection, not provider start', async () => {
   const s = setup(); s.clock.tick(1000);
   const result = s.coordinator.begin(question());
-  await flush(); s.clock.tick(2999); await flush();
+  await flush(); s.clock.tick(13999); await flush();
   assert.equal(s.calls.length, 0);
   s.clock.tick(1); await flush();
   assert.equal((await result).source, 'random');
@@ -80,13 +80,13 @@ test('AC-06: both failed providers wait until deadline; raw errors are not retur
   const s = setup(), result = s.coordinator.begin(question());
   s.api.reject(new Error('secret-request-body')); s.google.reject(new Error('blocked'));
   await flush(); assert.equal(s.calls.length, 0);
-  s.clock.tick(4000); await flush();
+  s.clock.tick(15000); await flush();
   assert.deepEqual(await result, { status: 'submitted', source: 'random', answer: { ids: ['A'] } });
 });
 
 test('AC-06: no random text answer; expired questions never submit', async () => {
   const s = setup(), result = s.coordinator.begin(question({ kind: 'text' }));
-  await flush(); s.clock.tick(4000);
+  await flush(); s.clock.tick(15000);
   assert.equal((await result).reason, 'no-text-fallback');
   const expired = await s.coordinator.begin(question({ questionId: 'q2', expiresAt: 3000 }));
   assert.equal(expired.reason, 'deadline-passed');
@@ -137,7 +137,7 @@ test('AC-07: repeated snapshot cannot restart a completed question or extend dea
   const s = setup(), first = s.coordinator.begin(question());
   await flush(); s.clock.tick(3000);
   assert.equal((await s.coordinator.begin(question({ detectedAt: 3000 }))).status, 'duplicate');
-  s.clock.tick(1000); await flush(); await first;
+  s.clock.tick(12000); await flush(); await first;
   assert.equal((await s.coordinator.begin(question())).status, 'duplicate');
   assert.equal(s.calls.length, 1);
 });
@@ -157,4 +157,33 @@ test('AC-07: uncertain submit failure is reported and not retried', async () => 
   s.google.resolve({ ids: ['A'] }); s.clock.tick(6000); await flush();
   assert.equal((await result).reason, 'submit-unconfirmed');
   assert.equal(s.calls.length, 1);
+});
+
+test('0.1.3: Google arriving after 4 seconds wins before the 15 second fallback', async () => {
+  const s=setup(),result=s.coordinator.begin(question());
+  await flush(); s.clock.tick(8000); await flush(); assert.equal(s.calls.length,0);
+  s.google.resolve({ids:['B']}); await flush(); assert.equal((await result).source,'google');
+  s.clock.tick(15000); await flush(); assert.equal(s.calls.length,1);
+});
+test('0.1.3: a late real room clock replaces the 15 second fallback and cannot be extended', async () => {
+  const s=setup(),result=s.coordinator.begin(question()); await flush(); s.clock.tick(2000);
+  s.coordinator.updateDeadline({sessionId:'session-1',questionId:'q-1',expiresAt:30000});
+  s.clock.tick(15000); await flush(); assert.equal(s.calls.length,0);
+  s.coordinator.updateDeadline({sessionId:'session-1',questionId:'q-1',expiresAt:50000});
+  s.clock.tick(12000); await flush(); assert.equal((await result).source,'random');
+});
+test('0.1.3: an earlier room deadline and phase change prevent waiting for stale Google', async () => {
+  const s=setup(),result=s.coordinator.begin(question()); await flush(); s.clock.tick(1000);
+  s.coordinator.updateDeadline({sessionId:'session-1',questionId:'q-1',expiresAt:5000});
+  s.clock.tick(2999); await flush(); assert.equal(s.calls.length,0);
+  s.clock.tick(1); await flush(); assert.equal((await result).source,'random');
+  const next=s.coordinator.begin(question({questionId:'q2',detectedAt:4000}));
+  s.coordinator.phaseChanged('waiting'); s.google.resolve({ids:['B']}); await flush();
+  assert.equal((await next).status,'cancelled'); assert.equal(s.calls.length,1);
+});
+test('0.1.3: answer-sent waiting phase does not cancel an already committing click confirmation', async () => {
+  const submitted=deferred(),s=setup(()=>submitted.promise),result=s.coordinator.begin(question());
+  s.google.resolve({ids:['B']}); await flush(); s.coordinator.phaseChanged('waiting');
+  assert.equal(s.calls[0].context.signal.aborted,false);
+  submitted.resolve(); await flush(); assert.equal((await result).status,'submitted');
 });

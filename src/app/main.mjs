@@ -153,6 +153,8 @@ function readableError(error) {
     'invalid-config': 'Chưa có model hoặc API key AI hợp lệ. Kiểm tra hai ô này.',
     'http-401': 'Dịch vụ từ chối xác thực (401). Kiểm tra key trên trang nhà cung cấp.',
     'http-403': 'Dịch vụ từ chối truy cập (403). Đây là lỗi truy cập dịch vụ, chưa đủ để kết luận key sai.',
+    'http-403-html': 'Máy chủ trả trang HTML lỗi 403, không phải dữ liệu chat/completions. Kiểm tra quyền truy cập dịch vụ với nhà cung cấp; chưa đủ để kết luận key sai.',
+    'model-access-denied': 'Nhà cung cấp báo model không tồn tại hoặc key chưa có quyền dùng model này. Kiểm tra model/quyền trên dashboard.',
     'http-402': 'Dịch vụ báo thiếu số dư hoặc hạn mức (402). App tiếp tục bằng Google.',
     'http-429': 'Dịch vụ đang giới hạn lượt gọi hoặc hết hạn mức (429).',
     'cancelled': 'Request bị hủy hoặc hết thời gian chờ.',

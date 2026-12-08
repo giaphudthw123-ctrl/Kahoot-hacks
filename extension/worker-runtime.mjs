@@ -200,7 +200,12 @@ async function search(q, signal) {
         if (data?.blocked) return null;
         if (Array.isArray(data?.blocks)) {
           const answer = matchEvidence(q, data.blocks);
-          if (answer) return answer;
+          if (answer) {
+            event('search-evidence', { sessionId: sid, questionId: q.questionId,
+              kind: data.blocks.some(b => b.kind === 'ai-overview') ? 'ai-overview' : 'search-result',
+              ids: answer.ids, texts: q.options.filter(o => answer.ids.includes(o.id)).map(o => o.text) });
+            return answer;
+          }
         }
       } catch {
         const current = await chrome.tabs.get(tab.id).catch(() => null);
@@ -247,6 +252,9 @@ async function submit(command, signal) {
       await click((await prepare('submit')).point, signal, sid);
     } else {
       const action = await prepare('choice', { id: command.answer.ids[0] });
+      if (action.target?.id !== command.answer.ids[0]) throw new Error('choice-target-mismatch');
+      await page({ type: 'verify-choice-point', ...base, ...action.target, point: action.point });
+      event('choice-target', { sessionId: sid, questionId: command.questionId, id: action.target.id, text: action.target.text });
       await click(action.point, signal, sid);
     }
     const confirmUntil = Date.now() + 1000;
