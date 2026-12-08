@@ -1,3 +1,11 @@
+## Kết quả Windows đã xác nhận
+
+GitHub Actions run [48068750547](https://github.com/giaphudthw123-ctrl/Kahoot-hacks/actions/runs/48068750547) kết thúc success. Đã chạy kịch bản native Windows, sau đó chạy lại bằng chính `release/win-unpacked/Kahoot Assistant.exe`. Báo cáo tải từ artifact xác nhận `platform: win32`, `packaged: true`, `status: passed`: xem [JSON bằng chứng](verification/windows-packaged-report.json).
+
+Thật: Windows exe, UI/preload/IPC, safeStorage encrypt/decrypt qua process restart, clipboard, bridge WebSocket, provider/arbiter. Fixture: API responses, extension protocol peer, question snapshots, Google candidates. Chưa xác nhận: extension Brave thật, DOM phòng Kahoot thật, live Google/API và click menu khay Windows. Không đồng nhất kết quả fixture với nghiệm thu dịch vụ thật.
+
+---
+
 # Báo cáo kiểm chứng 0.1.1
 
 Ngày 08/12/2026. Môi trường: Linux Cloud, Node 24, Chromium 156, Electron 45.6.1.
@@ -16,7 +24,7 @@ Ngày 08/12/2026. Môi trường: Linux Cloud, Node 24, Chromium 156, Electron 4
 - `npm run check`: cú pháp JavaScript và JSON.
 - `npm test`: 47/47 đạt cho đáp án, API mock, race/deadline/cancellation, WebSocket bridge thật trên loopback, AppController và đối chiếu bằng chứng Google.
 - `npm run test:browser`: 2 đạt (UI Electron headless và adapter DOM fixture), 1 skip (full MV3 vì chính sách quản trị cấm unpacked extension); không tính skip là đạt.
-- `npm run dist:win`: Windows x64 zip build thành công, chưa ký số; đã kiểm tra toàn bộ ZIP/CRC và đủ exe, app.asar, extension/shared validator, hướng dẫn. Chưa chạy exe trên Windows.
+- `npm run dist:win`: Windows x64 zip build thành công, chưa ký số; đã kiểm tra toàn bộ ZIP/CRC và đủ exe, app.asar, extension/shared validator, hướng dẫn. Đã chạy exe đã đóng gói trên Windows qua kịch bản fixture, xem bằng chứng phía trên.
 - Bộ cài NSIS chưa build thành công: ban đầu thiếu Wine; toolset Wine 1.0.1 tải được nhưng không nạp được ntdll (c0000135). Đã loại bỏ exe trung gian, chỉ bàn giao zip hợp lệ. Có dist:installer để build tiếp trên Windows.
 - `npm run dist:extension`: zip extension MV3 và shared validator.
 - `npm audit --omit=dev`: 0 lỗ hổng được báo cho phụ thuộc runtime tại thời điểm kiểm tra.
@@ -27,8 +35,8 @@ Ngày 08/12/2026. Môi trường: Linux Cloud, Node 24, Chromium 156, Electron 4
 |---|---|
 | Race hai nguồn, khóa gửi, deadline, hủy, định dạng | Đạt test cục bộ/mô phỏng |
 | Bridge Origin/token/mã cố định, RPC, abort | Đã thử WebSocket thật trên loopback |
-| UI, preload IPC và ẩn cửa sổ | Đạt Electron headless |
-| Native khay hệ thống và Windows safeStorage | Có mã, chưa chạy Windows; tray được tắt riêng trong test headless |
+| UI, preload IPC và ẩn cửa sổ | Đạt Electron Linux headless, Windows native và Windows packaged exe |
+| Native khay hệ thống và Windows safeStorage | safeStorage encrypt/decrypt qua restart đã đạt trên Windows; tray được khởi tạo, chưa click menu khay. Linux headless tắt tray riêng |
 | DOM/thao tác 5 loại câu | Đạt fixture, chưa nghiệm thu phòng Kahoot thật |
 | Trusted input | Fixture từ chối `.click()`, nhận input Playwright; asset Kahoot có guard isTrusted |
 | Full MV3 app–Brave–Kahoot | Chưa nghiệm thu; Chromium Cloud báo “Loading of unpacked extensions is disabled by the administrator.” Không bỏ qua chính sách |

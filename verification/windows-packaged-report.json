@@ -1,0 +1,39 @@
+{
+  "platform": "win32",
+  "packaged": true,
+  "status": "passed",
+  "real": [
+    "Electron Windows process",
+    "UI/preload/IPC",
+    "Windows safeStorage encrypt/decrypt after restart",
+    "clipboard",
+    "WebSocket bridge",
+    "main-process provider/arbiter"
+  ],
+  "fixtures": [
+    "API responses",
+    "extension protocol peer",
+    "question snapshots",
+    "Google answer candidates"
+  ],
+  "checked": [
+    "current unsaved config",
+    "fixed code after process restart",
+    "Start in lobby without PIN",
+    "API answer",
+    "resume without duplicate",
+    "quota fallback",
+    "quota persistence",
+    "manual API re-enable",
+    "close hides window"
+  ],
+  "unverified": [
+    "Brave MV3 extension installed on a user computer",
+    "real Kahoot room DOM",
+    "live Google Search",
+    "live user API",
+    "clicking Windows shell tray menu"
+  ],
+  "workflow_run": "https://github.com/giaphudthw123-ctrl/Kahoot-hacks/actions/runs/48068750547",
+  "source_commit": "fea178adde789d468262302fc07ad42db763f42b"
+}

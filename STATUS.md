@@ -1,6 +1,10 @@
+## Đã chạy bản exe Windows trước bàn giao
+
+Run 48068750547 success: kiểm tra app Windows từ source và chính exe đã đóng gói đều đạt. Artifact JSON đã được tải và kiểm tra `platform=win32`, `packaged=true`, `status=passed`. Có verification/windows-packaged-report.json. API/Google/extension peer vẫn là fixture; chưa nghiệm thu Brave/Kahoot/live services. Cổng Release giờ chặn phát hành khi desktop/packaged test thất bại.
+
 ## Tăng kiểm chứng trước bàn giao
 
-Đã thêm kịch bản Windows native cho giao diện/vault và cổng kiểm tra chính exe đã đóng gói trước khi Release. Linux chạy kiểm tra giao diện hiện có; Windows-only test được skip trên Linux đúng thiết kế. Đang chờ kết quả Windows CI, chưa ghi là đã đạt. API/extension peer/Google dùng fixture được ghi rõ trong report.
+Đã thêm kịch bản Windows native cho giao diện/vault và cổng kiểm tra chính exe đã đóng gói trước khi Release. Linux chạy kiểm tra giao diện hiện có; Windows-only test được skip trên Linux đúng thiết kế. Windows CI đã kết thúc success, xem mục kết quả phía trên. API/extension peer/Google dùng fixture được ghi rõ trong report.
 
 # Bản sửa 0.1.1
 
