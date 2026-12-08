@@ -1,0 +1,32 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Quiz, 1 of 10</title><style>
+body{font:20px system-ui;margin:45px;background:#efe9f9}button,label.card,[tabindex]{display:block;padding:20px;margin:10px;background:white;border:2px solid #6f54a6;border-radius:10px;min-width:250px}input{padding:15px;font-size:20px}label.card input{margin:10px}#question{max-width:850px}button{cursor:pointer}
+</style></head><body><div id="question"></div><script>
+window.results=[]; window.joined=[]; window.counter=0;
+const area=document.getElementById('question');
+function join(){area.innerHTML='<form><input data-functional-selector="game-pin-input"><button data-functional-selector="join-game-pin">Enter</button></form>'; area.querySelector('form').onsubmit=e=>{e.preventDefault(); window.joined.push({field:'pin',value:area.querySelector('input').value,trusted:e.isTrusted}); nickname();};}
+function nickname(){area.innerHTML='<form><input data-functional-selector="username-input" maxlength="15"><button data-functional-selector="join-button-username">Go</button></form>';area.querySelector('form').onsubmit=e=>{e.preventDefault();window.joined.push({field:'nickname',value:area.querySelector('input').value,trusted:e.isTrusted});area.innerHTML='<h1 data-functional-selector="nickname">Player</h1>';};}
+window.setQuestion=(kind='single', seconds=10)=>{
+ window.counter++; window.latestKind=kind;
+ const badge=kind==='survey'?'surveyTitle':kind==='boolean'?'trueOrFalseTitle':'classicTitle';
+ area.innerHTML=`<span data-functional-selector="question-type-heading-${badge}">${kind}</span><span data-functional-selector="question-index-counter">${window.counter}</span><h1 data-functional-selector="block-title">Thủ đô Việt Nam là gì?</h1><span data-functional-selector="question-countdown">${seconds}</span><div id="answers"></div>`;
+ const answers=document.getElementById('answers'), names=['Huế','Hà Nội','Đà Nẵng'];
+ const save=(event,ids)=>{if(!event.isTrusted)return;window.results.push({kind,ids,trusted:event.isTrusted});const feedback=document.createElement('p');feedback.dataset.functionalSelector='answer-sent-feedback';feedback.textContent='Answer sent';area.append(feedback);};
+ if(kind==='text'){
+  answers.innerHTML='<form><input data-functional-selector="text-answer-input"><button data-functional-selector="text-answer-submit">Send</button></form>';
+  answers.querySelector('form').onsubmit=e=>{e.preventDefault();save(e,[answers.querySelector('input').value]);};return;
+ }
+ if(kind==='order'){
+  names.forEach((name,index)=>{const card=document.createElement('div');card.tabIndex=index+1;card.textContent=name;card.dataset.functionalSelector=`draggable-jumble-card-${index}`;card.onkeydown=e=>{if(!e.isTrusted)return;if(e.key==='ArrowUp'&&card.previousElementSibling){answers.insertBefore(card,card.previousElementSibling);[...answers.children].forEach((n,i)=>n.dataset.functionalSelector=`draggable-jumble-card-${i}`);}};answers.append(card);});
+  const button=document.createElement('button');button.dataset.functionalSelector='jumble-submit-button';button.textContent='Send';button.onclick=e=>save(e,[...answers.children].map(n=>n.textContent));area.append(button);return;
+ }
+ names.slice(0,kind==='boolean'?2:3).forEach((name,index)=>{
+  const node=document.createElement(kind==='multiple'?'label':'button');node.dataset.functionalSelector=`answer-${index}`;node.className='card';
+  if(kind==='multiple'){const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.name='multi-select-choice';node.append(checkbox);}
+  const span=document.createElement('span');span.dataset.functionalSelector=`question-choice-text-${index}`;span.textContent=name;node.append(span);
+  if(kind!=='multiple')node.onclick=e=>save(e,[String.fromCharCode(65+index)]);
+  answers.append(node);
+ });
+ if(kind==='multiple'){const button=document.createElement('button');button.dataset.functionalSelector='multi-select-submit-button';button.textContent='Send';button.onclick=e=>save(e,[...answers.querySelectorAll('input')].flatMap((n,i)=>n.checked?[String.fromCharCode(65+i)]:[]));area.append(button);}
+};
+join();
+</script></body></html>

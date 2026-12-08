@@ -1,0 +1,78 @@
+{
+  "name": "kahoot-assistant",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Ứng dụng Windows và extension Brave hỗ trợ Kahoot; bản thử nghiệm",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "demo": "node examples/race-demo.mjs",
+    "start": "electron .",
+    "prepare": "node scripts/prepare.mjs",
+    "check": "node scripts/check.mjs",
+    "test:browser": "node --test --test-concurrency=1 test-browser/*.test.mjs",
+    "dist:win": "npm run prepare && electron-builder --win zip --x64",
+    "dist:extension": "node scripts/prepare.mjs && node scripts/zip-extension.mjs",
+    "setup:electron": "node node_modules/electron/install.js",
+    "dist:installer": "npm run prepare && electron-builder --win nsis --x64"
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "fflate": "^0.8.4",
+    "playwright": "^1.65.2"
+  },
+  "main": "src/app/main.mjs",
+  "author": "Kahoot Assistant contributors",
+  "license": "UNLICENSED",
+  "build": {
+    "appId": "local.kahoot.assistant",
+    "productName": "Kahoot Assistant",
+    "asar": true,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "node_modules/ws/**/*"
+    ],
+    "win": {
+      "target": [
+        "zip"
+      ],
+      "signAndEditExecutable": false,
+      "artifactName": "Kahoot-Assistant-${version}-Windows-${arch}.${ext}"
+    },
+    "extraFiles": [
+      {
+        "from": "extension",
+        "to": "extension",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "USER_GUIDE.md",
+        "to": "HUONG-DAN.md"
+      },
+      {
+        "from": "VERIFICATION.md",
+        "to": "KIEM-THU.md"
+      }
+    ],
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}

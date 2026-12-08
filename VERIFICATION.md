@@ -1,0 +1,43 @@
+# Báo cáo kiểm chứng 0.1.0
+
+Ngày 08/12/2026. Môi trường: Linux Cloud, Node 24, Chromium 156, Electron 45.6.1.
+
+## Các phép kiểm tra
+
+- `npm run check`: cú pháp JavaScript và JSON.
+- `npm test`: 39/39 đạt cho đáp án, API mock, race/deadline/cancellation, WebSocket bridge thật trên loopback, AppController và đối chiếu bằng chứng Google.
+- `npm run test:browser`: 2 đạt (UI Electron headless và adapter DOM fixture), 1 skip (full MV3 vì chính sách quản trị cấm unpacked extension); không tính skip là đạt.
+- `npm run dist:win`: Windows x64 zip build thành công, chưa ký số; đã kiểm tra toàn bộ ZIP/CRC và đủ exe, app.asar, extension/shared validator, hướng dẫn. Chưa chạy exe trên Windows.
+- Bộ cài NSIS chưa build thành công: ban đầu thiếu Wine; toolset Wine 1.0.1 tải được nhưng không nạp được ntdll (c0000135). Đã loại bỏ exe trung gian, chỉ bàn giao zip hợp lệ. Có dist:installer để build tiếp trên Windows.
+- `npm run dist:extension`: zip extension MV3 và shared validator.
+- `npm audit --omit=dev`: 0 lỗ hổng được báo cho phụ thuộc runtime tại thời điểm kiểm tra.
+
+## Trạng thái
+
+| Phần | Kết quả |
+|---|---|
+| Race hai nguồn, khóa gửi, deadline, hủy, định dạng | Đạt test cục bộ/mô phỏng |
+| Bridge Origin/token/mã một lần, RPC, abort | Đã thử WebSocket thật trên loopback |
+| UI, preload IPC và ẩn cửa sổ | Đạt Electron headless |
+| Native khay hệ thống và Windows safeStorage | Có mã, chưa chạy Windows; tray được tắt riêng trong test headless |
+| DOM/thao tác 5 loại câu | Đạt fixture, chưa nghiệm thu phòng Kahoot thật |
+| Trusted input | Fixture từ chối `.click()`, nhận input Playwright; asset Kahoot có guard isTrusted |
+| Full MV3 app–Brave–Kahoot | Chưa nghiệm thu; Chromium Cloud báo “Loading of unpacked extensions is disabled by the administrator.” Không bỏ qua chính sách |
+| API người dùng | GET `/models` không key 403; chat completion với key mới chưa thử |
+| Google thật | HTTP probe theo redirect tới `/sorry/index`, HTTP 429/challenge; đã dừng, chưa nghiệm thu selector/snippet và độ trễ |
+| Tỷ lệ đúng, câu 5 giây | Chưa có số đo thực tế |
+
+## Cơ sở adapter
+
+Đọc asset công khai `https://assets-cdn.kahoot.it/controller/v2/assets/controller-EYmcZ0Vq.js` được tham chiếu từ kahoot.it ngày kiểm tra. Quan sát các selector: block-title, answer-${index}, question-choice-text-${index}, question-countdown, game-pin-input, username-input, multi-select-submit-button, text-answer-input, text-answer-submit, draggable-jumble-card-${index}, jumble-submit-button.
+
+Asset chứa guard `(isInsideCreatorPreview() || e.isTrusted || !isProduction)` ở một số lựa chọn. Vì vậy extension dùng chrome.debugger với Input.dispatchMouseEvent/dispatchKeyEvent/insertText, vẫn ánh xạ nút từ DOM. Quan sát mã tĩnh không thay thế thử nghiệm end-to-end.
+
+## Cần nghiệm thu trên máy Windows
+
+1. Cài gói và extension Brave: mã hóa key, ghép nối, khay và thoát.
+2. Key mới + nút Kiểm tra API: model, JSON, độ trễ.
+3. Phòng được phép: từng loại câu, media/khảo sát, thao tác tay, Dừng, mất kết nối.
+4. Google nền và dọn tab; đo tỷ lệ đúng/độ trễ thay vì giả định.
+
+Build thành công và fixture đạt không chứng minh các mục trên đã hoạt động trên dịch vụ thật.

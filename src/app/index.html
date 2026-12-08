@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'">
+<title>Kahoot Assistant</title><link rel="stylesheet" href="style.css"></head>
+<body><main>
+<header><div class="brand">K<span>›</span></div><div><p class="eyebrow">BRAVE · WINDOWS</p><h1>Kahoot Assistant</h1></div><span id="connection" class="badge">Chưa kết nối</span></header>
+<div class="notice">Bản thử nghiệm · Một người chơi · Chỉ dùng trong phòng được chủ phòng cho phép. Khả năng thao tác Kahoot thật chưa nghiệm thu.</div>
+<section class="pair"><div><p class="eyebrow">01 / KẾT NỐI</p><h2>Ghép nối extension</h2><p>Mở Kahoot trong Brave → mở extension → nhập mã → chọn <strong>Kết nối tab này</strong>.</p></div><div><code id="pair-code">…</code><p id="pair-expiry"></p><button id="refresh" class="secondary">Tạo mã mới</button></div></section>
+<div class="columns"><section><p class="eyebrow">02 / NGUỒN ĐÁP ÁN</p><h2>Cấu hình API</h2><form id="config-form">
+<label>Endpoint<input id="endpoint" type="url" required autocomplete="off" spellcheck="false"></label>
+<label>Model<input id="model" required autocomplete="off" spellcheck="false"></label>
+<label>API key mới<input id="key" type="password" autocomplete="off" placeholder="Nhập key, không chia sẻ trong chat"></label>
+<p id="key-status" class="muted"></p><div class="actions"><button type="submit" class="secondary">Lưu cấu hình</button><button id="test-api" type="button" class="secondary">Kiểm tra API</button></div></form>
+<p class="muted">API và Google chạy đồng thời. Google không rõ đáp án sẽ nhường nhánh API; hết thời gian thì chọn ngẫu nhiên.</p></section>
+<section><p class="eyebrow">03 / PHÒNG TRỰC TIẾP</p><h2>Sẵn sàng tham gia</h2><form id="play-form">
+<label>PIN phòng<input id="pin" inputmode="numeric" pattern="[0-9]{4,12}" required autocomplete="off" placeholder="Ví dụ: 123456"></label>
+<label>Nickname<input id="nickname" maxlength="50" required autocomplete="off" placeholder="Tên hiển thị trong phòng"></label>
+<div class="actions"><button id="start" type="submit">Bắt đầu <span>→</span></button><button id="stop" type="button" class="danger">Dừng</button></div></form>
+<p class="muted">Brave hiện thanh thông báo debugger khi chạy. Đóng cửa sổ app sẽ thu vào khay; chọn Thoát trong menu khay để thoát hẳn.</p></section></div>
+<section class="activity"><div class="section-head"><h2>Hoạt động</h2><span id="running" class="badge">Đã dừng</span></div><p id="message" role="status">Đang khởi động…</p><p id="error" role="alert"></p><ol id="logs"></ol></section>
+<footer>Đáp án nhanh nhất có thể · Không bảo đảm đúng mọi câu · Câu đa phương tiện và ý kiến dành cho bạn</footer>
+</main><script src="renderer.js"></script></body></html>
