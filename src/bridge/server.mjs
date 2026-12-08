@@ -95,7 +95,7 @@ export class Bridge extends EventEmitter {
           else request.reject(new Error(typeof data.error === 'string' && /^[a-z-]{1,60}$/.test(data.error) ? data.error : 'extension-command-failed'));
         }
       } else if (data.type === 'event' && typeof data.name === 'string' &&
-          ['selected', 'status', 'stopped', 'snapshot', 'manual', 'phase', 'disconnected', 'notice'].includes(data.name)) {
+          ['selected', 'status', 'stopped', 'join-status', 'join-error', 'read-error', 'snapshot', 'manual', 'phase', 'disconnected', 'notice'].includes(data.name)) {
         this.emit('event', { name: data.name, value: data.value });
       }
     });

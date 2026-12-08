@@ -43,6 +43,7 @@ export class AppController extends EventEmitter {
     const selection = status.selected ? {
       title: typeof status.title === 'string' ? status.title.slice(0, 200) : 'Kahoot',
       phase: typeof status.phase === 'string' ? status.phase : 'unknown',
+      joinField: status.joinField === 'nickname' ? 'nickname' : 'pin',
       tabId: Number.isInteger(status.tabId) ? status.tabId : null,
       version: typeof status.version === 'string' ? status.version : '',
       protocol: Number.isInteger(status.protocol) ? status.protocol : 0,
@@ -82,13 +83,13 @@ export class AppController extends EventEmitter {
     await this.stopping;
     if (this.running) throw new Error('App đang chạy.');
     if (!this.bridge.connected) throw new Error('Chưa kết nối Brave. Mở extension và ghép nối bằng mã trong app.');
-    if (!this.state.selected) {
+    { // Refresh the live form stage even when the app already has a selected tab.
       try { this.acceptStatus(await this.bridge.request('select-active', {}, { timeoutMs: 5000 })); } catch { /* Explain below. */ }
     }
     if (!this.state.selected) throw new Error('Chưa nhận được tab Kahoot. Mở tab kahoot.it rồi bấm Kết nối tab này trong extension.');
-    if (this.state.selection?.protocol !== 2) throw new Error('Extension đang dùng bản cũ. Cập nhật extension 0.1.1 đi kèm app, tải lại tab Kahoot rồi kết nối lại.');
+    if (this.state.selection?.protocol !== 2) throw new Error('Extension đang dùng bản cũ. Cập nhật extension đi kèm app, tải lại tab Kahoot rồi kết nối lại.');
     const inRoom = ['lobby', 'question', 'waiting', 'intro'].includes(this.state.selection?.phase);
-    if (!inRoom && (typeof pin !== 'string' || !/^\d{4,12}$/.test(pin) || typeof nickname !== 'string' ||
+    if (!inRoom && ((this.state.selection?.joinField !== 'nickname' && (typeof pin !== 'string' || !/^\d{4,12}$/.test(pin))) || typeof nickname !== 'string' ||
         !nickname.trim() || nickname.length > 50)) throw new Error('Nhập PIN và nickname để tham gia phòng.');
     this.configureApi(config);
     const api = config.apiKey && !this.apiBlocked ? this.apiFactory(config) : null;
@@ -137,7 +138,7 @@ export class AppController extends EventEmitter {
   }
   stop(reason = 'Đã dừng.') {
     ++this.epoch; this.wantRunning = false; this.running = false; this.coordinator?.stop(); this.session = null; this.resumePlayer = null;
-    this.update({ running: false, reconnecting: false }); this.log(reason);
+    this.update({ running: false, reconnecting: false, reading: null, readError: null }); this.log(reason);
     if (this.bridge.connected) this.stopping = this.bridge.request('stop', {}, { timeoutMs: 2000 }).catch(() => {});
   }
   async onEvent({ name, value }) {
@@ -151,11 +152,31 @@ export class AppController extends EventEmitter {
     if (name === 'stopped') { this.stop('Đã dừng từ extension.'); return; }
     if (name === 'disconnected') { this.stop('Tab đã đóng hoặc mất kết nối.'); this.update({ selected: false }); return; }
     if (!this.running || !value || value.sessionId !== this.session) return;
+    if (name === 'join-status') {
+      const stages = { 'typing-pin': 'Đang nhập PIN trong Brave.', 'pin-submitted': 'Đã gửi PIN, chờ bước nickname.',
+        'typing-nickname': 'Đang nhập nickname trong Brave.', 'nickname-submitted': 'Đã gửi nickname, chờ Kahoot xác nhận vào phòng.', 'ready': 'Đã xác nhận vào phòng. Đang chờ câu hỏi.' };
+      if (stages[value.stage]) this.log(stages[value.stage]); return;
+    }
+    if (name === 'join-error') {
+      const limit = Number.isInteger(value.maxLength) && value.maxLength > 0 && value.maxLength < 1000 ? ` (${value.maxLength} ký tự)` : '';
+      const messages = { 'nickname-too-long': `Tên dài hơn giới hạn Kahoot${limit}. Sửa nickname trong app rồi Bắt đầu lại.`,
+        'join-input-unconfirmed': 'Chưa điền được ô nhập trong Brave. Kiểm tra tab và thử lại.',
+        'join-rejected': 'Kahoot chưa chấp nhận PIN/nickname sau khi gửi. Kiểm tra lỗi trên trang hoặc đổi nickname.',
+        'join-timeout': 'Hết thời gian chờ vào phòng. Kiểm tra PIN/nickname trong Brave.' };
+      this.stop(messages[value.code] ?? 'Chưa hoàn tất nhập PIN/nickname. Kết nối app vẫn còn; kiểm tra tab rồi thử lại.'); return;
+    }
     if (name === 'manual') { this.coordinator.manualAnswer(); this.log('Bạn đã thao tác; nhường câu hiện tại cho bạn.'); return; }
     if (name === 'notice') { this.log('Câu này cần bạn tự trả lời.', true); return; }
+    if (name === 'read-error') {
+      this.coordinator.stop('inspector-read-error');
+      this.update({ reading: null });
+      if (this.state.readError !== value.code) this.log(value.code === 'inspector-mismatch' ? 'Inspector và bộ ánh xạ nút chưa khớp; chờ đọc lại, chưa bấm đáp án.' : 'Chưa đọc được DOM qua Inspector. Kiểm tra quyền debugger và tab Kahoot.');
+      this.update({ readError: value.code }); return;
+    }
     if (name === 'phase') {
       if (['ended', 'removed', 'lost'].includes(value.phase)) this.stop('Trận đã kết thúc hoặc không còn kết nối phòng.');
       else if (value.phase !== 'question') this.coordinator.stop('phase-changed');
+      if (value.phase !== 'question') this.update({ reading: null, readError: null });
       return;
     }
     if (name !== 'snapshot' || typeof value.questionId !== 'string' || value.questionId.length > 300) return;
@@ -176,11 +197,19 @@ export class AppController extends EventEmitter {
         now + value.remainingMs - Math.max(0, transit) : null,
       minSelections: value.minSelections, maxSelections: value.maxSelections,
     };
+    this.update({ readError: null, reading: { prompt: q.prompt, options: q.options, source: value.source === 'inspector' ? 'Inspector / CDP' : 'Content DOM', manualReason: value.manualReason ?? null } });
+    this.log(`Đã đọc câu hỏi (${q.options.length} lựa chọn). Đang tìm đáp án.`);
     const epoch = this.epoch;
     try {
       const result = await this.coordinator.begin(q);
       if (epoch !== this.epoch || result.status === 'duplicate' || result.status === 'cancelled') return;
-      if (result.status === 'manual') this.log('Câu này cần bạn tự trả lời (thiếu chữ, đa phương tiện hoặc chưa hỗ trợ).', true);
+      if (result.status === 'manual') {
+        const reasons = { 'opinion-question': 'Đây là câu khảo sát/ý kiến: bạn tự chọn.',
+          'missing-question-text': 'Chưa đọc được phần chữ câu hỏi từ tab Kahoot: bạn tự trả lời câu này.',
+          'missing-answer-text': 'Chưa đọc đủ chữ của các lựa chọn: bạn tự trả lời câu này.',
+          'media-required': 'Câu này đang được đánh dấu cần ảnh/âm thanh/video: bạn tự trả lời.' };
+        this.log(reasons[value.manualReason] ?? 'Câu này chưa được nhận diện đầy đủ: bạn tự trả lời.', true);
+      }
       else if (result.status === 'submitted') this.log(`Đã gửi đáp án từ ${result.source === 'random' ? 'lựa chọn ngẫu nhiên' : result.source}.`);
       else this.log(`Xử lý câu: ${result.reason ?? result.status}.`);
     } catch { this.log('Không đọc được câu hiện tại; bạn tự trả lời câu này.', true); }

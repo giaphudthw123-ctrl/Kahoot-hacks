@@ -19,10 +19,16 @@ function render(state) {
   $('running').textContent = state.reconnecting ? 'Đang nối lại' : state.running ? 'Đang chạy' : 'Đã dừng';
   $('running').classList.toggle('ok', state.running);
   $('message').textContent = state.message;
+  $('read-source').textContent = state.reading ? `Nguồn: ${state.reading.source} · ${state.reading.options.length} lựa chọn` : 'Chưa đọc câu hỏi hiện tại.';
+  $('read-question').textContent = state.reading?.prompt ?? '';
+  $('read-options').replaceChildren(...(state.reading?.options ?? []).map(option => {
+    const li = document.createElement('li'); li.textContent = `${option.id}. ${option.text}`; return li;
+  }));
+  $('read-reason').textContent = state.reading?.manualReason ? `Lý do nhường: ${state.reading.manualReason}` : state.readError ? `Lỗi đọc: ${state.readError}` : '';
   $('start').disabled = busy || state.running || state.reconnecting;
   $('stop').disabled = !state.running && !state.reconnecting;
   const inRoom = selected && ['lobby', 'question', 'waiting', 'intro'].includes(state.selection?.phase);
-  $('pin').required = !inRoom; $('nickname').required = !inRoom;
+  $('pin').required = !inRoom && state.selection?.joinField !== 'nickname'; $('nickname').required = !inRoom;
   $('room-status').textContent = inRoom ? 'Đã tham gia phòng trên Brave. Bắt đầu sẽ dùng phòng đang mở, không nhập lại PIN/nickname.' : 'Nếu chưa vào phòng, nhập PIN và nickname; nếu đã vào, app dùng phòng đang mở.';
   $('start-reason').textContent = state.running ? '' : state.reconnecting ? 'Đang tự nối lại phiên chơi. Bấm Dừng nếu không muốn tiếp tục.' : !connected ? 'Cần nối Brave trước. Bạn vẫn có thể bấm Bắt đầu để xem hướng dẫn lỗi.' : !selected ? 'App sẽ thử nhận tab khi bạn bấm Bắt đầu.' : parallel ? 'Sẵn sàng. Cấu hình đang nhập sẽ được lưu khi Bắt đầu.' : state.apiBlocked ? 'API đang tạm ngưng. Vẫn Bắt đầu bằng Google; đổi key hoặc kiểm tra API thành công để bật lại.' : 'Sẵn sàng chơi bằng Google, không cần API key.';
   for (const id of ['endpoint', 'model']) {

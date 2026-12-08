@@ -2,7 +2,7 @@
   const version = chrome.runtime.getManifest().version;
   if (globalThis.__kahootAssistantLoaded === version) return;
   globalThis.__kahootAssistantLoaded = version;
-  const { readPage, prepareAction, joinStep } = await import(chrome.runtime.getURL('adapter.mjs'));
+  const { readPage, prepareAction, joinStep, selectJoinInput } = await import(chrome.runtime.getURL('adapter.mjs'));
   const { validateAnswer } = await import(chrome.runtime.getURL('shared/answers.mjs'));
   let sessionId = null, current = null, lastPhase = '', sequence = 0, executing = false, manual = false;
   let observerTimer, executingTransactionId = null;
@@ -18,15 +18,18 @@
       return;
     }
     lastPhase = 'question';
-    if (current?.fingerprint === page.fingerprint) return;
+    if (current?.fingerprint === page.fingerprint && !current.retry) return;
     // Stable IDs survive a bridge/worker reconnect. A repeated old question must not be sent twice.
-    let hash = 14695981039346656037n;
-    for (const char of page.fingerprint) hash = BigInt.asUintN(64, (hash ^ BigInt(char.codePointAt(0))) * 1099511628211n);
-    current = { fingerprint: page.fingerprint, questionId: `question-${hash.toString(16)}`, detectedWallMs: Date.now(),
-      submitted: false, claimed: null, kind: page.kind };
-    manual = false;
+    if (current?.fingerprint !== page.fingerprint) {
+      let hash = 14695981039346656037n;
+      for (const char of page.fingerprint) hash = BigInt.asUintN(64, (hash ^ BigInt(char.codePointAt(0))) * 1099511628211n);
+      current = { fingerprint: page.fingerprint, questionId: `question-${hash.toString(16)}`, detectedWallMs: Date.now(),
+        submitted: false, claimed: null, kind: page.kind };
+      manual = false;
+    }
+    current.retry = false;
     send('snapshot', { sessionId, questionId: current.questionId, kind: page.kind, prompt: page.prompt,
-      options: page.options, hasMedia: page.hasMedia, remainingMs: page.remainingMs,
+      options: page.options, hasMedia: page.hasMedia, manualReason: page.manualReason, remainingMs: page.remainingMs, fingerprint: page.fingerprint,
       detectedWallMs: current.detectedWallMs, emittedWallMs: Date.now() });
   }
   function requireQuestion(params) {
@@ -55,9 +58,17 @@
       }
       if (message.type === 'deactivate') { sessionId = null; current = null; executing = false; executingTransactionId = null; respond({ ok: true }); return; }
       if (message.type === 'join-step') { respond({ ok: true, value: joinStep(message.pin, message.nickname) }); return; }
+      if (message.type === 'select-join-input') {
+        if (message.sessionId !== sessionId || !sessionId) throw new Error('wrong-session');
+        respond({ ok: true, value: selectJoinInput(message.field) }); return;
+      }
       if (message.type === 'inspect') {
         const p = readPage();
-        respond({ ok: true, value: { phase: p.phase, readable: Boolean(p.prompt), choices: p.options?.length ?? 0, kind: p.kind } }); return;
+        respond({ ok: true, value: { phase: p.phase, joinField: p.joinField, readable: Boolean(p.prompt), choices: p.options?.length ?? 0, kind: p.kind } }); return;
+      }
+      if (message.type === 'retry-inspector') {
+        if (message.sessionId === sessionId && current?.fingerprint === message.fingerprint && !current.submitted && !current.claimed && !manual) current.retry = true;
+        respond({ ok: true }); return;
       }
       if (message.type === 'claim') {
         requireQuestion(message);
@@ -87,7 +98,7 @@
         respond({ ok: true, value: p.phase === 'waiting' }); return;
       }
       respond({ ok: false });
-    } catch { respond({ ok: false, error: 'page-action-unavailable' }); }
+    } catch (error) { respond({ ok: false, error: /^[a-z-]{1,60}$/.test(error.message) ? error.message : 'page-action-unavailable' }); }
   });
   new MutationObserver(() => {
     clearTimeout(observerTimer); observerTimer = setTimeout(scan, 40);

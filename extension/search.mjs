@@ -1,7 +1,36 @@
 const normalize = value => value.normalize('NFKC').toLocaleLowerCase('vi').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const optionText = value => value.replace(/^\s*[A-T]\s*[.):：]\s*/u, '');
+const answerCue = /(?:đáp án(?: đúng)?(?: là)?|câu trả lời(?: đúng)?(?: là)?|(?:the )?(?:correct )?answer(?: is)?)\s*[:：–—-]?\s*(.{1,250})/iu;
+
+function overviewAnswer(question, value) {
+  const cue = answerCue.exec(value);
+  const clause = (cue ? cue[1] : value.replace(/^(?:AI Overview|Thông tin tổng quan do AI tạo|Tổng quan do AI tạo)\s*/iu, '')).trim();
+  if (/\b(?:maybe|perhaps|possibly)\b|có thể|chưa rõ/iu.test(clause)) return null;
+  // An explicit label is authoritative only within an answer statement, never a list of options.
+  const label = cue && /^\(?([A-T])\)?(?:[.):：]|\s|$)/u.exec(clause);
+  if (label) {
+    const option = question.options.find(o => o.id === label[1]);
+    if (!option) return null;
+    const rest = clause.slice(label[0].length).trim();
+    if (!rest) return option.id;
+    const normalized = ` ${normalize(rest)} `;
+    const matches = question.options.filter(o => normalized.includes(` ${normalize(optionText(o.text))} `));
+    return matches.length === 1 && matches[0].id === option.id ? option.id : null;
+  }
+  // Without a label, accept the uniquely matching option text in an explicit answer,
+  // or an exact first answer sentence. Explanations can mention rejected alternatives.
+  const candidate = cue ? clause.split(/[\n;]/u)[0] : clause.split(/[\n.!?]/u)[0];
+  const normalized = normalize(candidate);
+  if (/\b(?:maybe|perhaps|possibly)\b|có thể|chưa rõ/iu.test(candidate)) return null;
+  const found = question.options.filter(o => {
+    const option = normalize(optionText(o.text));
+    return option && (cue ? ` ${normalized} `.includes(` ${option} `) : normalized === option);
+  });
+  return found.length === 1 ? found[0].id : null;
+}
 export function searchUrl(question) {
   const choices = question.options.map(o => `${o.id}. ${o.text}`).join(' | ');
-  const query = `${question.prompt} ${choices} Đáp án đúng, trả về nhãn lựa chọn.`;
+  const query = `${question.prompt} ${choices} Chọn đáp án đúng. Trả về ký tự A, B, C, D tương ứng và nội dung đáp án.`;
   const url = new URL('https://www.google.com/search');
   url.searchParams.set('q', query.slice(0, 6000)); return url.href;
 }
@@ -10,10 +39,16 @@ export function searchUrl(question) {
 // unsupported or ambiguous evidence; never choose solely from query-term matches.
 export function matchEvidence(question, blocks) {
   if (!['single', 'boolean'].includes(question.kind)) return null;
-  if (/(?:\bnot\b|\bexcept\b|không|ngoại trừ)/iu.test(question.prompt)) return null;
+  const negatedQuestion = /(?:\bnot\b|\bexcept\b|không|ngoại trừ)/iu.test(question.prompt);
   const matches = new Set();
   for (const block of blocks) {
-    if (!block || typeof block.text !== 'string' || block.text.length > 3000) continue;
+    if (!block || typeof block.text !== 'string' || block.text.length > 12000) continue;
+    if (block.kind === 'ai-overview') {
+      const id = overviewAnswer(question, block.text);
+      if (id) matches.add(id);
+      continue;
+    }
+    if (negatedQuestion || block.text.length > 3000) continue;
     let evidence = block.text;
     if (/(?:\bnot\b|\bexcept\b|không|ngoại trừ)/iu.test(evidence)) continue;
     if (block.kind !== 'direct') {
@@ -24,7 +59,7 @@ export function matchEvidence(question, blocks) {
     }
     const normalized = ` ${normalize(evidence)} `;
     const found = question.options.filter(o => {
-      const option = normalize(o.text);
+      const option = normalize(optionText(o.text));
       // Very short tokens and true/false need contextual reasoning, not substring matching.
       return option.length >= 3 && !['true', 'false', 'đúng', 'sai', 'yes', 'no'].includes(option) &&
         normalized.includes(` ${option} `);

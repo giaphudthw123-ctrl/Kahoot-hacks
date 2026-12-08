@@ -1,8 +1,8 @@
-# Hướng dẫn dùng bản thử nghiệm 0.1.1
+# Hướng dẫn dùng bản thử nghiệm 0.1.2
 
 ## Cài trên Windows
 
-1. Giải nén toàn bộ `Kahoot-Assistant-0.1.1-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
+1. Giải nén toàn bộ `Kahoot-Assistant-0.1.2-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
 2. Mở `Kahoot Assistant.exe`. Không cần cài Node.js để dùng gói Windows.
 3. Mở Brave → `brave://extensions` → Developer mode → **Load unpacked** → chọn thư mục `extension` nằm cạnh exe.
 4. Tải lại tab Kahoot nếu đã mở trước khi cài extension.
@@ -30,7 +30,7 @@ App chỉ điều khiển tab đã chọn. Khi đang ở /instructions hoặc ph
 
 ## Tự làm, dừng và chạy nền
 
-- Ảnh, âm thanh, video, khảo sát/ý kiến hoặc dạng chưa đọc được: hiện thông báo khoảng 4 giây để bạn tự làm; tự tiếp tục ở câu kế tiếp.
+- Câu bắt buộc nhìn/nghe media, khảo sát/ý kiến hoặc dạng chưa đọc được: hiện thông báo khoảng 4 giây để bạn tự làm; tự tiếp tục ở câu kế tiếp.
 - Nếu bạn thao tác trước lúc công cụ bắt đầu gửi, app nhường câu đó cho bạn. Đừng thao tác đồng thời trong giao dịch chọn nhiều/xếp thứ tự: không thể phân biệt tuyệt đối input trusted của người dùng và công cụ trong cửa sổ này.
 - **Dừng** hủy chơi nhưng giữ kết nối app. Gián đoạn bridge hoặc tải lại tab làm tạm ngưng, tự nối lại cùng phiên và tiếp tục từ câu mới. Đóng tab, bị loại, rời phòng hoặc hủy debugger sẽ kết thúc phiên. Không thể đảm bảo đường truyền vật lý không bao giờ đứt.
 - Đóng cửa sổ app: thu xuống khay, tiếp tục chạy. Khung cần bạn trả lời vẫn hiện tạm thời, không giành bàn phím.
@@ -48,9 +48,9 @@ App chỉ điều khiển tab đã chọn. Khi đang ở /instructions hoặc ph
 ## Cập nhật từ 0.1.0
 
 1. Chọn **Thoát** ở biểu tượng app cũ trong khay hệ thống; đóng cửa sổ thôi chưa thoát.
-2. Giải nén bản 0.1.1 và chạy exe mới; kiểm tra app hiển thị v0.1.1.
-3. Gỡ extension cũ, rồi Load unpacked thư mục extension đi kèm bản 0.1.1. Nếu chỉ bấm Reload ở đường dẫn bản cũ thì vẫn là code cũ.
-4. Tải lại tab Kahoot; extension phải hiện v0.1.1. Bấm Sao chép mã trong app, ghép nối một lần.
+2. Giải nén bản 0.1.2 và chạy exe mới; kiểm tra app hiển thị v0.1.2.
+3. Gỡ extension cũ, rồi Load unpacked thư mục extension đi kèm bản 0.1.2. Nếu chỉ bấm Reload ở đường dẫn bản cũ thì vẫn là code cũ.
+4. Tải lại tab Kahoot; extension phải hiện v0.1.2. Bấm Sao chép mã trong app, ghép nối một lần.
 5. App hiển thị riêng App ↔ Brave, tab Kahoot và chế độ đáp án. Mã ghép nối khác API key AI.
 
 ## Google-only và khi API hết hạn mức
@@ -74,3 +74,11 @@ App chỉ điều khiển tab đã chọn. Khi đang ở /instructions hoặc ph
 | Google không có đáp án | Mơ hồ, loại chưa hỗ trợ, bị chặn hoặc DOM thay đổi; API/dự phòng vẫn áp dụng. |
 
 Báo lỗi bằng trạng thái và thông báo đã che dữ liệu riêng. Không gửi API key, cookie hoặc token ghép nối.
+
+## Chẩn đoán 0.1.2
+
+- Cập nhật cả app và extension; thoát app cũ bằng menu khay, nạp thư mục extension mới rồi tải lại Kahoot.
+- App hiển thị **Dữ liệu đọc từ tab**: câu, lựa chọn, nguồn Inspector/CDP và lý do nhường. Ảnh minh họa không ngăn giải câu đủ chữ.
+- Bắt đầu từ trang PIN hoặc nickname. Tên không bị cắt; vượt maxlength thì app báo giới hạn thực tế để bạn sửa.
+- Google đọc AI Overview khi có, đối chiếu nội dung với lựa chọn; Google không bảo đảm hiện tổng quan AI hoặc trả đúng định dạng. Không có kết quả rõ thì tiếp tục chờ API/deadline.
+- AI Overview hiện chỉ hỗ trợ chọn một/đúng-sai. Các kiểu khác vẫn cần API để giải; không có đáp án đến hạn thì dùng dự phòng.

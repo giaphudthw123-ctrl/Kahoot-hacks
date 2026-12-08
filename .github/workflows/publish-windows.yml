@@ -34,6 +34,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify DOM readers and trusted CDP join on Windows
+        run: |
+          npx playwright install chromium
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test --test-concurrency=1 test-browser/adapter.test.mjs test-browser/inspector-google.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Run Windows desktop scenarios before publishing
         run: npm run test:desktop
       - name: Save Windows desktop evidence

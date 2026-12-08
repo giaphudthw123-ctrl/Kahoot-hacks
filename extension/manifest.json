@@ -1,17 +1,68 @@
 {
   "manifest_version": 3,
   "name": "Kahoot Assistant — Brave",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "minimum_chrome_version": "116",
   "description": "Kết nối ứng dụng Windows với một tab Kahoot được chọn.",
-  "permissions": ["storage", "activeTab", "debugger", "alarms", "scripting"],
-  "host_permissions": ["https://kahoot.it/*", "https://www.google.com/*", "http://127.0.0.1/*"],
-  "background": { "service_worker": "worker.mjs", "type": "module" },
-  "action": { "default_popup": "popup.html" },
-  "content_scripts": [
-    { "matches": ["https://kahoot.it/*"], "js": ["content.js"], "run_at": "document_idle" },
-    { "matches": ["https://www.google.com/search*"], "js": ["google.js"], "run_at": "document_idle" }
+  "permissions": [
+    "storage",
+    "activeTab",
+    "debugger",
+    "alarms",
+    "scripting"
   ],
-  "web_accessible_resources": [{ "resources": ["adapter.mjs", "shared/answers.mjs"], "matches": ["https://kahoot.it/*"] }],
-  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'self'; connect-src ws://127.0.0.1:43127" }
+  "host_permissions": [
+    "https://kahoot.it/*",
+    "https://www.google.com/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "worker.mjs",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://kahoot.it/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.google.com/search*"
+      ],
+      "js": [
+        "google.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "adapter.mjs",
+        "shared/answers.mjs"
+      ],
+      "matches": [
+        "https://kahoot.it/*"
+      ]
+    },
+    {
+      "resources": [
+        "google-reader.mjs"
+      ],
+      "matches": [
+        "https://www.google.com/*"
+      ]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; connect-src ws://127.0.0.1:43127"
+  }
 }

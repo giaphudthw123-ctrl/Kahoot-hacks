@@ -1,9 +1,10 @@
 import { searchUrl, matchEvidence } from './search.mjs';
+import { inspectorExpression } from './adapter.mjs';
 
 export function startWorker(chrome, WebSocket, options = {}) {
 
 let socket, authenticated = false, selectedTab = null, sessionId = null, running = false, runAbort;
-let attached = false, joined = false;
+let attached = false, joined = false, readRevision = 0;
 let stoppingTask = null, connectTask = null, selectionTask = null, reconnectTimer = null, heartbeatTimer = null;
 let selectedInfo = null, reconnectAttempt = 0, disposed = false, authBlocked = false;
 const reconnectDelays = options.reconnectDelays ?? [1000, 2000, 5000, 10000, 30000];
@@ -11,7 +12,7 @@ const heartbeatMs = options.heartbeatMs ?? 20000;
 function statusSnapshot() {
   return { connected: authenticated && socket?.readyState === WebSocket.OPEN,
     selected: Number.isInteger(selectedTab) && Boolean(selectedInfo), tabId: selectedTab,
-    title: selectedInfo?.title ?? '', phase: selectedInfo?.phase ?? 'unknown',
+    title: selectedInfo?.title ?? '', phase: selectedInfo?.phase ?? 'unknown', joinField: selectedInfo?.joinField,
     running, protocol: 2, version: chrome.runtime.getManifest().version };
 }
 function scheduleReconnect() {
@@ -42,7 +43,7 @@ async function selectTab(tabId) {
     if (running && selectedTab !== tabId) await stop();
     const inspected = await inspectTab(tabId);
     selectedTab = tabId;
-    selectedInfo = { title: tab.title ?? 'Kahoot', phase: inspected.phase };
+    selectedInfo = { title: tab.title ?? 'Kahoot', phase: inspected.phase, joinField: inspected.joinField };
     await chrome.storage.session?.set({ selectedTab: tabId });
     const status = statusSnapshot(); event('selected', status); return status;
   })().finally(() => { selectionTask = null; });
@@ -77,7 +78,7 @@ function ensure(signal, sid = sessionId) {
 async function page(message) {
   if (!Number.isInteger(selectedTab)) throw new Error('no-tab');
   const response = await chrome.tabs.sendMessage(selectedTab, message);
-  if (response?.ok !== true) throw new Error('page-unavailable');
+  if (response?.ok !== true) throw new Error(/^[a-z-]{1,60}$/.test(response?.error) ? response.error : 'page-unavailable');
   return response.value;
 }
 async function input(method, params, signal, sid) {
@@ -110,7 +111,7 @@ async function typeText(point, value, signal, sid) {
 async function stop() {
   if (stoppingTask) return stoppingTask;
   stoppingTask = (async () => {
-    running = false; joined = false; sessionId = null; runAbort?.abort();
+    running = false; joined = false; sessionId = null; ++readRevision; runAbort?.abort();
     for (const job of requests.values()) if (job.method !== 'stop') job.abort.abort();
     if (selectedTab != null) await page({ type: 'deactivate' }).catch(() => {});
     if (attached) {
@@ -123,23 +124,39 @@ async function stop() {
 }
 async function joinRoom(params, signal) {
   const sid = params.sessionId, deadline = Date.now() + 30000;
-  let previous = '';
+  let previous = '', attempts = 0, submittedAt = 0;
   while (Date.now() < deadline) {
     ensure(signal, sid);
     const step = await page({ type: 'join-step', pin: params.pin, nickname: params.nickname });
+    if (step?.error) { const error = new Error(step.error); error.maxLength = step.maxLength; throw error; }
     if (!step) {
       const state = await page({ type: 'inspect' });
-      if (state.phase !== 'unknown' && state.phase !== 'join') { joined = true; return; }
+      if (['lobby', 'question', 'waiting', 'intro'].includes(state.phase)) {
+        joined = true;
+        if (selectedInfo) selectedInfo.phase = state.phase;
+        event('join-status', { sessionId: sid, stage: 'ready' }); event('status', statusSnapshot()); return;
+      }
       await pause(250, signal); continue;
     }
-    if (step.field === previous) { await pause(250, signal); continue; }
-    previous = step.field;
-    await typeText(step.point, step.value, signal, sid);
-    await pause(80, signal);
-    const refreshed = await page({ type: 'join-step', pin: params.pin, nickname: params.nickname });
-    if (!refreshed || refreshed.field !== step.field) throw new Error('join-changed');
-    await click(refreshed.submit, signal, sid);
-    await pause(250, signal);
+    if (step.field !== previous) { previous = step.field; attempts = 0; submittedAt = 0; }
+    if (submittedAt) {
+      if (Date.now() - submittedAt > 8000) throw new Error('join-rejected');
+      await pause(100, signal); continue;
+    }
+    if (step.currentValue !== step.value) {
+      if (++attempts > 2) throw new Error('join-input-unconfirmed');
+      event('join-status', { sessionId: sid, stage: step.field === 'pin' ? 'typing-pin' : 'typing-nickname' });
+      await click(step.point, signal, sid);
+      await page({ type: 'select-join-input', field: step.field, sessionId: sid });
+      await input('Input.insertText', { text: step.value }, signal, sid);
+      await pause(80, signal); continue;
+    }
+    if (!step.submit) { await pause(100, signal); continue; }
+    ensure(signal, sid);
+    await click(step.submit, signal, sid);
+    submittedAt = Date.now();
+    event('join-status', { sessionId: sid, stage: step.field === 'pin' ? 'pin-submitted' : 'nickname-submitted' });
+    await pause(100, signal);
   }
   throw new Error('join-timeout');
 }
@@ -153,17 +170,17 @@ async function start(params, signal) {
   const initial = await inspectTab(selectedTab);
   const inRoom = ['lobby', 'question', 'waiting', 'intro'].includes(initial.phase);
   if (params.resume && !inRoom) throw new Error('resume-needs-room');
-  if (!inRoom && (!/^\d{4,12}$/.test(params.pin) || !params.nickname.trim())) throw new Error('invalid-player');
-  selectedInfo = { title: tab.title ?? 'Kahoot', phase: initial.phase };
+  if (!inRoom && ((initial.joinField !== 'nickname' && !/^\d{4,12}$/.test(params.pin)) || !params.nickname.trim())) throw new Error('invalid-player');
+  selectedInfo = { title: tab.title ?? 'Kahoot', phase: initial.phase, joinField: initial.joinField };
   runAbort = new AbortController();
   const sid = params.sessionId; sessionId = sid; running = true;
   try {
     await chrome.debugger.attach({ tabId: selectedTab }, '1.3'); attached = true;
     ensure(signal, sid);
     await page({ type: 'activate', sessionId: sid });
-    void joinRoom(params, runAbort.signal).catch(async () => {
+    void joinRoom(params, runAbort.signal).catch(async error => {
       if (sessionId !== sid || !running) return;
-      event('disconnected', { sessionId: sid }); await stop();
+      event('join-error', { sessionId: sid, code: /^[a-z-]{1,60}$/.test(error.message) ? error.message : 'join-failed', maxLength: error.maxLength }); await stop();
     });
     return { started: true };
   } catch (error) { await stop(); throw error; }
@@ -313,6 +330,29 @@ async function connectOnce(code) {
     };
   });
 }
+async function forwardSnapshot(value) {
+  const sid = sessionId, tabId = selectedTab, revision = ++readRevision;
+  try {
+    ensure(runAbort?.signal, sid);
+    const result = await chrome.debugger.sendCommand({ tabId }, 'Runtime.evaluate', {
+      expression: inspectorExpression(), returnByValue: true,
+    });
+    ensure(runAbort?.signal, sid);
+    if (selectedTab !== tabId || revision !== readRevision) return;
+    const p = result?.result?.value;
+    // A transition between the isolated DOM scan and Inspector must not submit an old control.
+    if (p?.phase !== 'question' || p.fingerprint !== value.fingerprint) {
+      event('read-error', { sessionId: sid, code: 'inspector-mismatch' });
+      await page({ type: 'retry-inspector', sessionId: sid, fingerprint: value.fingerprint }); return;
+    }
+    event('snapshot', { ...value, ...p, source: 'inspector', emittedWallMs: Date.now() });
+  } catch {
+    if (running && sid === sessionId && revision === readRevision) {
+      event('read-error', { sessionId: sid, code: 'inspector-unavailable' });
+      await page({ type: 'retry-inspector', sessionId: sid, fingerprint: value.fingerprint }).catch(() => {});
+    }
+  }
+}
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id) return;
   if (sender.tab) {
@@ -321,7 +361,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (message.name === 'phase' && joined && message.value.phase === 'join') {
       event('disconnected', { sessionId }); void stop(); return;
     }
-    if (message.name === 'phase' && selectedInfo) selectedInfo.phase = message.value.phase;
+    if (message.name === 'phase' && selectedInfo) { selectedInfo.phase = message.value.phase; ++readRevision; }
+    if (message.name === 'snapshot') { void forwardSnapshot(message.value); return; }
     event(message.name, message.value); return;
   }
   (async () => {

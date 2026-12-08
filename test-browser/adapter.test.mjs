@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import { chromium } from 'playwright';
 
 test('DOM fixture: read five kinds, prepare coordinates and trusted keyboard/mouse input', { timeout: 30000 }, async t => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? '/usr/bin/chromium', headless: true });
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? (process.platform === 'win32' ? undefined : '/usr/bin/chromium'), headless: true });
   t.after(() => browser.close());
   const page = await browser.newPage();
   await page.setContent(await fs.readFile('test-browser/fixture.html', 'utf8'));
@@ -16,6 +16,26 @@ test('DOM fixture: read five kinds, prepare coordinates and trusted keyboard/mou
   });
   const prepare = (operation, answer) => page.evaluate(({ operation, answer }) =>
     window.adapter.prepareAction(window.adapter.readPage(), operation, answer), { operation, answer });
+  // Reproduce disabled submit BEFORE typing, instead of using an always-enabled form.
+  let join = await page.evaluate(() => window.adapter.joinStep('123456', 'Player'));
+  assert.equal(join.field, 'pin'); assert.equal(join.submit, null);
+  await page.mouse.click(join.point.x, join.point.y);
+  await page.evaluate(() => window.adapter.selectJoinInput('pin'));
+  await page.keyboard.insertText(join.value);
+  join = await page.evaluate(() => window.adapter.joinStep('123456', 'Player'));
+  assert.equal(join.currentValue, '123456'); assert.ok(join.submit);
+  await page.mouse.click(join.submit.x, join.submit.y);
+  join = await page.evaluate(() => window.adapter.joinStep('123456', 'Player'));
+  assert.equal(join.field, 'nickname'); assert.equal(join.submit, null);
+  // A full input blocks Ctrl+A. DOM selection must still allow replacement by trusted text input.
+  await page.locator('[data-functional-selector="username-input"]').fill('123456789012345');
+  await page.mouse.click(join.point.x, join.point.y);
+  await page.evaluate(() => window.adapter.selectJoinInput('nickname'));
+  await page.keyboard.insertText('Player');
+  join = await page.evaluate(() => window.adapter.joinStep('123456', 'Player'));
+  assert.equal(join.currentValue, 'Player'); assert.ok(join.submit);
+  await page.mouse.click(join.submit.x, join.submit.y);
+  assert.equal((await read()).phase, 'lobby');
   for (const kind of ['single', 'boolean', 'multiple', 'text', 'order']) {
     await page.evaluate(kind => window.setQuestion(kind), kind);
     assert.equal((await read()).kind, kind);

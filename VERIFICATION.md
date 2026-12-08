@@ -1,3 +1,15 @@
+# Kiểm chứng bổ sung 0.1.2
+
+Ngày 08/12/2026. `npm run check` đạt; 49/49 unit/integration tests đạt. Browser suite: 5 đạt, 2 skip (Windows-only và full unpacked MV3 bị policy Cloud chặn).
+
+Các test mới dùng Chromium/CDP thật với DOM fixture: đọc câu tiếng Anh/bốn lựa chọn, đúng-sai có ảnh minh họa, footer, title selector dự phòng; bấm trusted Input; đọc Google AI Overview hiển thị, bỏ khối ẩn và dừng khi challenge. Một test ghép worker thật + content script thật + WebSocket bridge thật + CDP thật chạy PIN → Hào Việt → lobby, tên quá maxlength báo 15 và giữ kết nối, bắt đầu từ nickname, snapshot thực sự đi qua Inspector.
+
+Đây không phải nghiệm thu DOM Kahoot hay AI Overview trên Google live. Cloud không cho nạp extension unpacked; test harness chỉ mô phỏng đường chuyển thông điệp Chrome runtime/tabs, không bỏ qua policy. Fixture AI không chứng minh Google luôn tạo đáp án hoặc đúng với mọi câu. Matcher Google chỉ hỗ trợ chọn một/đúng-sai.
+
+Workflow Windows 0.1.2 chạy CDP/DOM test mới, desktop native và packaged exe trước Release. Xem run tương ứng của bản phát hành để xác minh kết quả; bằng chứng 0.1.1 bên dưới là lịch sử, không thay cho run 0.1.2.
+
+---
+
 ## Kết quả Windows đã xác nhận
 
 GitHub Actions run [48068750547](https://github.com/giaphudthw123-ctrl/Kahoot-hacks/actions/runs/48068750547) kết thúc success. Đã chạy kịch bản native Windows, sau đó chạy lại bằng chính `release/win-unpacked/Kahoot Assistant.exe`. Báo cáo tải từ artifact xác nhận `platform: win32`, `packaged: true`, `status: passed`: xem [JSON bằng chứng](verification/windows-packaged-report.json).

@@ -12,11 +12,11 @@ const first = (doc, selector) => shown(doc, selector)[0];
 const letter = n => String.fromCharCode(65 + n);
 
 export function readPage(doc = document) {
-  if (first(doc, `${sel('game-pin-input')}, ${sel('username-input')}`)) return { phase: 'join' };
+  if (first(doc, `${sel('game-pin-input')}, ${sel('username-input')}`)) return { phase: 'join', joinField: first(doc, sel('game-pin-input')) ? 'pin' : 'nickname' };
   if (first(doc, `${sel('wait-for-next-question-page')}, ${sel('answer-sent-feedback')}, ${sel('answer-result')}`)) return { phase: 'waiting' };
   if (first(doc, `${sel('question-intro')}`)) return { phase: 'intro' };
-  if (first(doc, sel('nickname')) && !first(doc, sel('block-title'))) return { phase: 'lobby' };
-  const title = first(doc, sel('block-title'));
+  // Only explicit question containers are fallback candidates; never guess from arbitrary page text.
+  const title = first(doc, `${sel('block-title')},${sel('question-title')},[data-testid="question-title"],[data-testid="question-text"],[role="heading"][aria-label="Question"]`);
   const buttons = shown(doc, '[data-functional-selector^="answer-"]').filter(node => /^answer-\d+$/.test(node.getAttribute('data-functional-selector')));
   const input = first(doc, sel('text-answer-input'));
   const cards = shown(doc, '[data-functional-selector^="draggable-jumble-card-"]');
@@ -27,15 +27,15 @@ export function readPage(doc = document) {
   if (!title && !buttons.length && !input && !cards.length && !manualType) {
     if (first(doc, '[data-functional-selector*="kicked"], [data-functional-selector*="removed"]')) return { phase: 'removed' };
     if (first(doc, '[data-functional-selector*="podium"], [data-functional-selector="game-over"]')) return { phase: 'ended' };
-    if (/^https:\/\/kahoot\.it\/instructions(?:[/?#]|$)/.test(doc.URL)) return { phase: 'lobby' };
+    if (first(doc, sel('nickname')) || /^https:\/\/kahoot\.it\/instructions(?:[/?#]|$)/.test(doc.URL)) return { phase: 'lobby' };
     return { phase: 'unknown' };
   }
   const multi = Boolean(first(doc, sel('multi-select-submit-button')) || doc.querySelector('input[name="multi-select-choice"]'));
   let kind = manualType ? 'survey' : cards.length ? 'order' : input ? 'text' : multi ? 'multiple' : /trueOrFalse/i.test(badgeId) ? 'boolean' : 'single';
   const titleText = text(title);
-  // Images in choice text or question content require the user. Decorative theme images do not.
-  const hasMedia = shown(doc, `video,audio,${sel('image-answer')},${sel('question-image-with-effect')},[class*="media-holder"],[class*="media__"]`).length > 0 ||
-    Boolean(title?.querySelector('img,video,audio,canvas')) || buttons.some(b => b.querySelector('img'));
+  const mediaPresent = shown(doc, `video,audio,img,canvas`).length > 0;
+  const referencesMedia = /(?:trong|theo|nhìn|xem|dựa vào|quan sát)\s+(?:bức\s+)?(?:hình|ảnh|video)|(?:nghe|đoạn âm thanh)|(?:in|from|shown in|look at|according to)\s+(?:the\s+)?(?:image|picture|photo|video|diagram)|\blisten\b/iu.test(titleText);
+  const hasMedia = referencesMedia || Boolean(title?.querySelector('img,video,audio,canvas'));
   let entries;
   if (cards.length) {
     const texts = cards.map(text), sorted = [...texts].sort();
@@ -46,7 +46,8 @@ export function readPage(doc = document) {
       const index = Number(node.getAttribute('data-functional-selector').slice(7));
       const choice = node.querySelector('[data-functional-selector^="question-choice-text-"]');
       // Never infer semantic answers from a shape-only aria-label.
-      return { id: letter(index), text: text(choice), node };
+      const choiceText = text(choice) || text(node);
+      return { id: letter(index), text: choiceText, node };
     });
   }
   if (entries.some(e => !e.text) || entries.length > 20) kind = 'unsupported';
@@ -54,8 +55,9 @@ export function readPage(doc = document) {
   const timer = /^\d+(?:[.,]\d+)?$/.test(timerText) ? Number(timerText.replace(',', '.')) * 1000 : null;
   const count = text(first(doc, sel('question-index-counter')));
   const fingerprint = JSON.stringify([count, kind, titleText, entries.map(({ id, text }) => [id, text]).sort()]);
+  const manualReason = kind === 'survey' ? 'opinion-question' : !titleText ? 'missing-question-text' : hasMedia ? 'media-required' : (kind === 'unsupported' || (kind !== 'text' && !entries.length)) ? 'missing-answer-text' : null;
   return { phase: 'question', kind, prompt: titleText, options: entries.map(({ id, text }) => ({ id, text })),
-    remainingMs: timer, hasMedia, fingerprint, entries, input,
+    remainingMs: timer, hasMedia, mediaPresent, manualReason, fingerprint, entries, input,
   };
 }
 
@@ -71,14 +73,40 @@ export function pointFor(node) {
 export function joinStep(pin, nickname, doc = document) {
   const pinInput = first(doc, sel('game-pin-input'));
   const nameInput = first(doc, sel('username-input'));
-  if (pinInput) return { field: 'pin', point: pointFor(pinInput), value: pin,
-    submit: pointFor(first(doc, `${sel('join-game-pin')},${sel('join-button-game-pin')}`)) };
+  // Disabled submit is normal before typing. Never require its click point to read/fill an input.
+  const submitPoint = node => node && !node.disabled && node.getAttribute('aria-disabled') !== 'true' ? pointFor(node) : null;
+  if (pinInput) return { field: 'pin', point: pointFor(pinInput), value: pin, currentValue: pinInput.value,
+    submit: submitPoint(first(doc, `${sel('join-game-pin')},${sel('join-button-game-pin')}`)) };
   if (nameInput) {
-    if (nameInput.maxLength > 0 && nickname.length > nameInput.maxLength) throw new Error('nickname-too-long');
-    return { field: 'nickname', point: pointFor(nameInput), value: nickname,
-      submit: pointFor(first(doc, sel('join-button-username'))) };
+    if (nameInput.maxLength > 0 && nickname.length > nameInput.maxLength) return { error: 'nickname-too-long', maxLength: nameInput.maxLength };
+    return { field: 'nickname', point: pointFor(nameInput), value: nickname, currentValue: nameInput.value,
+      submit: submitPoint(first(doc, sel('join-button-username'))) };
   }
   return null;
+}
+
+// Fixed read-only expression executed by CDP in the selected tab. It reads the same
+// visible DOM as the isolated content script, so its fingerprint can be verified
+// against the control mapping immediately before a trusted Input command.
+export function inspectorExpression() {
+  return `(() => {
+    const sel = ${sel.toString()}, text = ${text.toString()}, shown = ${shown.toString()}, first = ${first.toString()}, letter = ${letter.toString()};
+    const visible = ${visible.toString()};
+    const readPage = ${readPage.toString()};
+    const p = readPage();
+    return {phase:p.phase, kind:p.kind, prompt:p.prompt, options:p.options,
+      remainingMs:p.remainingMs, hasMedia:p.hasMedia, manualReason:p.manualReason,
+      fingerprint:p.fingerprint};
+  })()`;
+}
+
+export function selectJoinInput(field, doc = document) {
+  const node = first(doc, sel(field === 'pin' ? 'game-pin-input' : 'username-input'));
+  if (!node || !['pin', 'nickname'].includes(field) || node.disabled || node.readOnly) throw new Error('join-input-unavailable');
+  node.focus();
+  node.select(); // A full maxlength input can prevent Ctrl+A in Kahoot's keydown handler.
+  if (node.selectionStart !== 0 || node.selectionEnd !== node.value.length) throw new Error('join-input-unavailable');
+  return true;
 }
 
 export function prepareAction(page, operation, answer) {
