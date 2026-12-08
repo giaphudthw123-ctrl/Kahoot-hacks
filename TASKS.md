@@ -1,3 +1,9 @@
+# Bản sửa 0.1.1
+
+Đã triển khai mã cố định/copy, protocol status v2, heartbeat/token reconnect, tự nhận tab/lobby, form config hiện tại, Google-only và ngưng API khi hết hạn mức. 47 test cục bộ và 2 browser/UI fixture đạt; full MV3 vẫn bị policy Cloud chặn. Nghiệm thu dịch vụ thật vẫn mở.
+
+---
+
 # Công việc
 
 Đánh dấu x chỉ khi có artifact hoặc kết quả kiểm chứng. Spec: SPEC.md.

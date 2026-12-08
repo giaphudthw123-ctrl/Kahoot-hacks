@@ -1,6 +1,6 @@
 # Thiết kế v1
 
-Trạng thái: thiết kế để triển khai; tích hợp dịch vụ thực chưa nghiệm thu.
+Trạng thái: v0.1.1 đã triển khai và kiểm thử cục bộ/fixture; tích hợp dịch vụ thực chưa nghiệm thu.
 Nguồn: SPEC.md, PLAN.md. Ngày 08/12/2026.
 
 ## Bằng chứng P0
@@ -25,13 +25,13 @@ Nguồn: SPEC.md, PLAN.md. Ngày 08/12/2026.
 Chọn WebSocket loopback xác thực thay cho Native Messaging trong bản đầu. Native Messaging có lợi thế allowlist extension nhưng cần host bridge và registry/installer gắn extension ID; loopback phù hợp thử nghiệm extension unpacked và app đang chạy. Native Messaging là hướng nâng cấp nếu installer yêu cầu.
 
 - Chỉ bind `127.0.0.1`; không mở LAN. Cổng ứng dụng cấu hình riêng, không dùng cổng dịch vụ hệ thống của Cloud.
-- App tạo mã ghép nối ngẫu nhiên một lần, hết hạn sau 2 phút, hiển thị cho người dùng nhập trong popup.
-- Chỉ chấp nhận Origin `chrome-extension://<id đã ghép nối>`; bắt tay xác minh mã một lần, sau đó cấp token ngẫu nhiên 256 bit. Không gửi token qua URL.
+- App tạo mã ghép nối ngẫu nhiên 96 bit, lưu mã hóa trên máy, giữ cố định qua lần mở app và ghép nối. Mã không hết hạn; chỉ đổi và thu hồi token khi người dùng bấm Đổi mã. Có IPC Sao chép mã, phân biệt mã app với API key AI.
+- Chỉ chấp nhận Origin `chrome-extension://<id đã ghép nối>`; bắt tay xác minh mã cố định, sau đó cấp token ngẫu nhiên 256 bit. Không gửi token qua URL.
 - Token chỉ lưu extension local storage và kho bí mật app; đổi token khi hủy ghép nối. Chỉ một extension/tab được điều khiển trong v1.
 - Giới hạn kích thước/tần suất message, validate schema cả hai phía. Website bình thường không được gọi API bridge; không expose content-script message qua `window.postMessage`.
-- Nếu worker bị ngủ/kết nối đứt: extension dừng ngay, app dừng, cần người dùng Bắt đầu lại. Không tự tiếp tục bằng lệnh cũ.
+- Bản tin ứng dụng heartbeat mỗi 20 giây giữ MV3 worker hoạt động (control ping/pong không đủ). Extension tự reconnect với backoff và alarm dự phòng. Khi gián đoạn, hủy công việc cũ, giữ ý định chạy/session/core history; sau nối lại cùng tab/phòng thì tiếp tục từ câu mới. Dừng/Thoát, đóng tab, rời phòng hoặc debugger bị hủy vẫn kết thúc phiên. Không tái sử dụng lệnh gửi cũ.
 
-Bridge đã triển khai bằng ws, test loopback thật cho Origin/token/mã một lần/RPC/abort. App Electron và extension MV3 đã có mã; full MV3 chưa nghiệm thu do Chromium Cloud chặn unpacked extension. App chỉ lưu ghép nối sau khi kho mã hóa OS sẵn sàng. CSP extension giới hạn WebSocket ở cổng 43127; host permission loopback dùng pattern hợp lệ không có port.
+Bridge đã triển khai bằng ws, test loopback thật cho Origin/token/mã cố định/RPC/abort. App Electron và extension MV3 đã có mã; full MV3 chưa nghiệm thu do Chromium Cloud chặn unpacked extension. App chỉ lưu ghép nối sau khi kho mã hóa OS sẵn sàng. CSP extension giới hạn WebSocket ở cổng 43127; host permission loopback dùng pattern hợp lệ không có port.
 
 ## Hợp đồng câu hỏi
 
@@ -76,3 +76,13 @@ Nhánh Google v1 chỉ so khớp bảo thủ đáp án chọn một có chữ đ
 ## Kiểm chứng
 
 Core dùng clock/provider/submit giả lập có thể điều khiển, test race và cancellation không phụ thuộc mạng. Tích hợp cần kiểm thử app/extension thật, sau đó Windows + Brave + phòng thử. Kết quả unit test chỉ chứng minh core, không chứng minh đúng đáp án Google hoặc khả năng bấm trên Kahoot.
+
+## Quyết định v0.1.1: trạng thái và nguồn đáp án
+
+- Worker runtime tách khỏi entry để kiểm thử Chrome API giả lập qua WebSocket thật. Snapshot trạng thái có protocol 2, version, tabId, title, phase, selected/running. App hỏi status sau auth; heartbeat và selected event sửa sai lệch trạng thái, UI poll app để tránh bỏ lỡ event. Không dùng chuỗi thông báo popup làm bằng chứng tab đã chọn.
+- Tự chọn tab Kahoot active; fallback tab đã chọn hoặc duy nhất. Không tự chọn một tab tùy ý khi có nhiều ứng viên. Nếu tab mở trước khi cài, inject content script với version guard.
+- Nhận /instructions là lobby sau khi loại trừ form/câu hỏi đã nhận diện; trong lobby không bắt PIN/nickname.
+- Bắt đầu và Kiểm tra API gửi dữ liệu form hiện tại xuống main; main validate và lưu trước khi dùng. Không khóa Start âm thầm vì chưa có key. Lỗi URL/lưu/key/API và trạng thái app/tab tách riêng.
+- Không key: không tạo provider API, chỉ Google. 401/402/403/429 hoặc mã quota rõ ràng tắt API và lưu trạng thái; chỉ key mới hoặc test mẫu thành công mới bật lại. Lỗi mạng/format khác ảnh hưởng câu hiện tại, Google vẫn chạy. Không tự trả phí hoặc đổi dịch vụ.
+- Question ID hash từ fingerprint chữ/loại/lựa chọn/counter, không phụ thuộc lần activate. Core history được giữ qua reconnect để không gửi trùng câu cũ. Chỉ đổi session khi người dùng bắt đầu phiên mới.
+- Full Brave/Kahoot end-to-end vẫn chưa nghiệm thu; 47 test cục bộ gồm drop/reconnect/reload, 2 UI/DOM fixture đạt và 1 MV3 skip theo policy Cloud.
