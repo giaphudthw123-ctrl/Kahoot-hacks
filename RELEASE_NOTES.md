@@ -1,17 +1,15 @@
-# Kahoot Assistant 0.1.3 — bản thử nghiệm
+# Kahoot Assistant 0.1.4 — bản thử nghiệm
 
-- Không đọc được đồng hồ: chờ Google/API tối đa **15 giây**, thay mốc 4 giây. Có đồng hồ thì dùng thời gian phòng; đồng hồ xuất hiện muộn sẽ cập nhật hạn chờ.
-- Đọc riêng `question-countdown__count`, tránh chữ thông báo accessibility khiến app tưởng không có đồng hồ.
-- Ưu tiên Google AI Overview, không trộn với snippet thường; snippet phải liên quan ngữ cảnh câu hỏi. Bỏ nhãn query bị lặp “A. A.”.
-- API dùng `stream: true` và đọc SSE như ví dụ nhà cung cấp; phân biệt lỗi HTML 403, key/quota/model bằng mã lỗi cho phép. Không bảo đảm hết 403 nếu máy chủ vẫn từ chối.
-- Trước khi click kiểm tra ID/nội dung/vị trí nút; log rõ Google trả gì và nút nào được bấm. Tránh mất log xác nhận khi Kahoot chuyển sang answer-sent.
+- Thêm bộ chọn **Chỉ Google Search / Chỉ API key / Cả hai**, lưu qua lần mở lại app. Chỉ Google không gọi API khi chơi. Chỉ API thiếu key/lỗi thì báo và dừng, không tự mở Google.
+- Google dùng **cửa sổ thường riêng**, mở thu nhỏ với focused:false; tab tìm kiếm active:false. Giữ cửa sổ Kahoot hiện tại, không giả lập Ctrl+N. Dùng lại cửa sổ tìm kiếm trong phiên và dọn đúng tab do app tạo khi dừng.
+- Giữ streaming API, ưu tiên AI Overview, kiểm tra nút và hạn chờ theo đồng hồ; chưa đọc được đồng hồ thì 15 giây.
 
 ## Cập nhật
 
-Tải `Kahoot-Assistant-0.1.3-Windows-x64.zip`, giải nén toàn bộ. Thoát app cũ từ menu khay, cập nhật **cả app và extension**, tải lại tab Kahoot. App/popup phải hiện 0.1.3; mã ghép nối cố định giữ nguyên.
+Tải `Kahoot-Assistant-0.1.4-Windows-x64.zip`, giải nén toàn bộ. Thoát app cũ từ menu khay; cập nhật **cả app và extension**, tải lại Kahoot. App/popup phải hiện 0.1.4. Chọn nguồn ở phần Cấu hình API rồi Bắt đầu; mã ghép nối cố định giữ nguyên.
 
-## Kiểm chứng
+## Kiểm chứng và giới hạn
 
-60 unit/integration tests đạt. Các kịch bản DOM/CDP kiểm tra đúng câu “Does she listen…?”: Google AI A thắng snippet D, click control A dù thứ tự render đổi; wrapper đồng hồ chứa accessibility text vẫn đọc đúng số. CI Windows bắt buộc qua CDP, UI native và exe đóng gói trước phát hành.
+67 unit/integration tests và các kịch bản UI/DOM/CDP cục bộ đã đạt. Workflow Windows bắt buộc kiểm tra CDP, UI/native restart và chính exe đóng gói trước phát hành.
 
-Đây là bằng chứng fixture, chưa phải nghiệm thu trên Brave máy người dùng hoặc Google/Kahoot live. Không thể chờ 15 giây nếu host đóng câu sớm hơn. Không bảo đảm đúng mọi câu hoặc Google luôn tạo AI Overview. Xem BUGSPEC-0.1.3.md và VERIFICATION.md.
+Chrome window APIs mới được kiểm tra bằng mock; full MV3 bị chính sách Cloud chặn. Chưa nghiệm thu không giành tiêu điểm trên Brave/Windows máy người dùng; cửa sổ vẫn có thể lóe thoáng tùy OS. Thanh debugger vẫn hiện. Google/Kahoot live và key API thật chưa được xác minh; 403 vẫn có thể do dịch vụ từ chối. Xem FEATURESPEC-0.1.4.md và VERIFICATION.md.

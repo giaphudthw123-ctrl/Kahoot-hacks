@@ -1,10 +1,11 @@
 import { searchUrl, matchEvidence } from './search.mjs';
 import { inspectorExpression } from './adapter.mjs';
+import { SearchWindow } from './search-window.mjs';
 
 export function startWorker(chrome, WebSocket, options = {}) {
 
 let socket, authenticated = false, selectedTab = null, sessionId = null, running = false, runAbort;
-let attached = false, joined = false, readRevision = 0;
+let attached = false, joined = false, readRevision = 0, searchWindow = null, answerMode = 'both';
 let stoppingTask = null, connectTask = null, selectionTask = null, reconnectTimer = null, heartbeatTimer = null;
 let selectedInfo = null, reconnectAttempt = 0, disposed = false, authBlocked = false;
 const reconnectDelays = options.reconnectDelays ?? [1000, 2000, 5000, 10000, 30000];
@@ -61,7 +62,7 @@ async function selectActive() {
   if (tabs.length === 1) return selectTab(tabs[0].id);
   return statusSnapshot();
 }
-const requests = new Map(), ownedTabs = new Set();
+const requests = new Map();
 const pause = (ms, signal) => new Promise((resolve, reject) => {
   if (signal?.aborted) { reject(new Error('cancelled')); return; }
   const cleanup = () => signal?.removeEventListener('abort', abort);
@@ -117,8 +118,8 @@ async function stop() {
     if (attached) {
       attached = false; await chrome.debugger.detach({ tabId: selectedTab }).catch(() => {});
     }
-    await Promise.all([...ownedTabs].map(id => chrome.tabs.remove(id).catch(() => {})));
-    ownedTabs.clear();
+    const owner = searchWindow; searchWindow = null;
+    await owner?.close();
   })().finally(() => { stoppingTask = null; });
   return stoppingTask;
 }
@@ -172,6 +173,8 @@ async function start(params, signal) {
   if (params.resume && !inRoom) throw new Error('resume-needs-room');
   if (!inRoom && ((initial.joinField !== 'nickname' && !/^\d{4,12}$/.test(params.pin)) || !params.nickname.trim())) throw new Error('invalid-player');
   selectedInfo = { title: tab.title ?? 'Kahoot', phase: initial.phase, joinField: initial.joinField };
+  answerMode = ['google','api','both'].includes(params.answerMode) ? params.answerMode : 'both';
+  searchWindow = answerMode === 'api' ? null : new SearchWindow(chrome);
   runAbort = new AbortController();
   const sid = params.sessionId; sessionId = sid; running = true;
   try {
@@ -188,8 +191,11 @@ async function start(params, signal) {
 async function search(q, signal) {
   const sid = q.sessionId; ensure(signal, sid);
   if (typeof q.prompt !== 'string' || q.prompt.length > 12000 || !Array.isArray(q.options)) throw new Error('invalid-search');
-  const tab = await chrome.tabs.create({ url: searchUrl(q), active: false });
-  ownedTabs.add(tab.id);
+  if (answerMode === 'api') throw new Error('google-disabled');
+  const owner = searchWindow;
+  let tab;
+  try { tab = await owner.open(searchUrl(q), signal); }
+  catch { ensure(signal,sid); throw new Error('google-window-unavailable'); }
   try {
     ensure(signal, sid);
     const deadline = Date.now() + 120000;
@@ -216,7 +222,7 @@ async function search(q, signal) {
       await pause(200, signal);
     }
     return null;
-  } finally { ownedTabs.delete(tab.id); await chrome.tabs.remove(tab.id).catch(() => {}); }
+  } finally { await owner.release(tab.id); }
 }
 async function submit(command, signal) {
   const sid = command.sessionId; ensure(signal, sid);
@@ -393,7 +399,6 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   return true;
 });
 chrome.tabs.onRemoved.addListener(id => {
-  ownedTabs.delete(id);
   if (id === selectedTab) { event('disconnected', { sessionId }); void stop(); selectedTab = null; selectedInfo = null; }
 });
 chrome.tabs.onUpdated.addListener((id, change) => {

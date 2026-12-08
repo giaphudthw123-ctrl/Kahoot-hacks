@@ -105,12 +105,17 @@ test('Windows desktop: unsaved API form, encrypted persistence, answers, reconne
 
     await page.locator('#stop').click();
     await page.waitForFunction(() => document.querySelector('#running').textContent === 'Đã dừng');
+    await page.selectOption('#answer-mode','google');
+    await page.locator('#config-form button[type=submit]').click();
+    await page.waitForFunction(()=>!document.querySelector('#answer-mode').dataset.dirty);
     peer.close();
     await application.close(); application = null;
     page = await launch();
     state = await readState(page);
     assert.equal(state.pairingCode, code, 'code must survive a real Windows process restart');
     assert.equal(state.config.hasKey, true, 'key must decrypt correctly after restart');
+    assert.equal(state.config.answerMode,'google','answer source must survive Windows restart');
+    assert.equal(await page.locator('#answer-mode').inputValue(),'google');
     assert.equal(state.apiBlocked, 'http-429', 'quota pause must survive restart');
     assert.equal(state.running, false, 'closing the app must not auto-start a new game');
     await peer.connect({ token: peer.token });
@@ -141,7 +146,7 @@ test('Windows desktop: unsaved API form, encrypted persistence, answers, reconne
       platform: process.platform, packaged: Boolean(process.env.KAHOOT_ELECTRON_PATH), status: 'passed',
       real: ['Electron Windows process', 'UI/preload/IPC', 'Windows safeStorage encrypt/decrypt after restart', 'clipboard', 'WebSocket bridge', 'main-process provider/arbiter'],
       fixtures: ['API responses', 'extension protocol peer', 'question snapshots', 'Google answer candidates'],
-      checked: ['current unsaved config', 'fixed code after process restart', 'Start in lobby without PIN', 'API answer', 'resume without duplicate', 'quota fallback', 'quota persistence', 'manual API re-enable', 'close hides window'],
+      checked: ['current unsaved config', 'fixed code after process restart', 'Start in lobby without PIN', 'API answer', 'resume without duplicate', 'quota fallback', 'quota persistence', 'manual API re-enable', 'answer mode persistence', 'close hides window'],
       unverified: ['Brave MV3 extension installed on a user computer', 'real Kahoot room DOM', 'live Google Search', 'live user API', 'clicking Windows shell tray menu'],
     }, null, 2));
   });

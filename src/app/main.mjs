@@ -45,6 +45,7 @@ function publicState() {
   return { ...controller.publicState(), appVersion: app.getVersion(), connected: bridge.connected, config: {
     endpoint: saved.endpoint ?? 'https://100miliongrok.top/v1',
     model: saved.model ?? 'deepseek-v4.1-flash', hasKey: Boolean(saved.apiKey),
+    answerMode: saved.answerMode ?? 'both',
   }, pairingCode: bridge.code, pairingPersistent: saved.pairingCode === bridge.code && availableEncryption(),
   secureStorage: availableEncryption(), port: bridge.port };
 }
@@ -172,14 +173,16 @@ async function saveConfiguration(data) {
   if (!data || typeof data.endpoint !== 'string' || data.endpoint.length > 2000 ||
       typeof data.model !== 'string' || data.model.length > 200 ||
       typeof data.apiKey !== 'string' || data.apiKey.length > 2000) throw new Error('Cấu hình không hợp lệ.');
-  const next = { ...saved, endpoint: data.endpoint.trim(), model: data.model.trim(), apiKey: data.apiKey.trim() || saved.apiKey };
-  if (next.apiKey) createApiProvider(next);
+  const mode = data.answerMode ?? saved.answerMode ?? 'both';
+  if (!['google','api','both'].includes(mode)) throw new Error('Chế độ nguồn đáp án không hợp lệ.');
+  const next = { ...saved, endpoint: data.endpoint.trim(), model: data.model.trim(), apiKey: data.apiKey.trim() || saved.apiKey, answerMode: mode };
+  if (next.apiKey && mode !== 'google') createApiProvider(next);
   if (next.apiKey !== saved.apiKey) delete next.apiBlocked;
   // Do not require another write when the user presses Start with unchanged saved configuration.
-  if (next.endpoint === saved.endpoint && next.model === saved.model && next.apiKey === saved.apiKey) return;
+  if (next.endpoint === saved.endpoint && next.model === saved.model && next.apiKey === saved.apiKey && next.answerMode === saved.answerMode) return;
   const previous = saved; saved = next;
   try { if (availableEncryption()) await persist(); else if (next.apiKey) await persist(); }
   catch (error) { saved = previous; throw error; }
   controller.configureApi(saved);
-  controller.log(next.apiKey ? 'Đã lưu cấu hình API.' : 'Chưa có API key: dùng Google, app vẫn có thể bắt đầu.'); emit();
+  controller.log(`Đã lưu chế độ ${mode === 'google' ? 'Chỉ Google' : mode === 'api' ? 'Chỉ API' : 'API + Google'}.`); emit();
 }

@@ -1,3 +1,13 @@
+# Kiểm chứng bổ sung 0.1.4
+
+67/67 unit/integration tests đạt: ba nguồn độc lập, API-only lỗi/thiếu key/blocked dừng và không Google, worker từ chối search trong API-only. Window mock kiểm tra normal/incognito:false/focused:false/minimized, inactive search tabs, reuse và cleanup khi abort/create đua nhau; giữ tab không sở hữu.
+
+UI Electron kiểm tra ba lựa chọn được lưu/hiển thị. CDP fixture vẫn đọc, nhập tên và chọn đúng câu nhạc; Chrome.windows trong harness là mock. Windows native/packaged bổ sung kiểm tra source mode qua khởi động lại và vault mã hóa; kết quả phải đối chiếu run 0.1.4. Không coi bằng chứng bản cũ dưới đây là kiểm chứng run mới.
+
+Chưa nghiệm thu focus/minimize thực tế của extension Brave: Cloud quản trị chặn unpacked MV3. Không tuyên bố browser focus hoặc live Google/Kahoot/API đã đạt từ mock.
+
+---
+
 # Kiểm chứng bổ sung 0.1.3
 
 55/60 unit/integration tests đạt; kiểm tra fallback 15 giây, Google đến sau giây 4, cập nhật đồng hồ muộn/không kéo dài hạn và không hủy xác nhận click ở phase answer-sent. Matcher có hai regression tái hiện lỗi trước khi sửa: snippet D đơn lẻ được nhận nhầm và AI A bị trộn với snippet D.

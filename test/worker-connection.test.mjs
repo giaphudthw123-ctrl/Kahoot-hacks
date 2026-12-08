@@ -106,3 +106,12 @@ test('0.1.1: a restarted worker uses its stored token and automatically restores
   await waitFor(() => restarted.status().connected && restarted.status().selected);
   assert.equal(restarted.status().tabId, 7);
 });
+
+test('0.1.4: API-only worker refuses search RPC without touching browser windows', {timeout:10000},async t=>{
+ const bridge=await new Bridge({port:0}).listen();t.after(()=>bridge.close());
+ const mock=fakeChrome();const worker=startWorker(mock.chrome,ExtensionSocket,{bridgeUrl:`ws://127.0.0.1:${bridge.port}/bridge`});t.after(()=>worker.dispose());
+ await new Promise(resolve=>setTimeout(resolve,20));assert.equal((await mock.send('pair',{code:bridge.code})).ok,true);
+ await bridge.request('start',{sessionId:'api-only',pin:'',nickname:'',answerMode:'api'});
+ await assert.rejects(bridge.request('search',{sessionId:'api-only',questionId:'q',prompt:'Test?',options:[]}),/google-disabled/);
+ assert.equal(worker.status().running,true);
+});

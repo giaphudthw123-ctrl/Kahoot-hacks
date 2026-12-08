@@ -84,6 +84,7 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
     runtime:{id:extensionId,getManifest:()=>({version:'0.1.2'}),onMessage:event()},
     storage:{ local:{get:async()=>storage,set:async value=>Object.assign(storage,value)},session:{get:async()=>({}),set:async()=>{}} },
     scripting:{executeScript:async()=>{}},
+    windows:{create:async()=>({id:9,tabs:[{id:90,index:0}]}),get:async()=>({id:9})},
     tabs:{ query:async()=>[{id:7,url:'https://kahoot.it/join',title:'Kahoot'}],get:async()=>({id:7,url:'https://kahoot.it/join',title:'Kahoot'}),
       create:async()=>({id:8}),
       sendMessage:(_id,message)=>_id===8 ? Promise.resolve({blocked:false,blocks:[{kind:'direct',text:'Are, listening'},{kind:'ai-overview',text:'Thông tin tổng quan do AI tạo\nĐáp án đúng là A. Does, listen.\nCâu hoàn chỉnh: Does she listen to music every evening?'}]}) : page.evaluate(({message,extensionId})=>new Promise(resolve=>window.__contentHandlers[0](message,{id:extensionId},resolve)),{message,extensionId}),

@@ -1,8 +1,8 @@
-# Hướng dẫn dùng bản thử nghiệm 0.1.3
+# Hướng dẫn dùng bản thử nghiệm 0.1.4
 
 ## Cài trên Windows
 
-1. Giải nén toàn bộ `Kahoot-Assistant-0.1.3-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
+1. Giải nén toàn bộ `Kahoot-Assistant-0.1.4-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
 2. Mở `Kahoot Assistant.exe`. Không cần cài Node.js để dùng gói Windows.
 3. Mở Brave → `brave://extensions` → Developer mode → **Load unpacked** → chọn thư mục `extension` nằm cạnh exe.
 4. Tải lại tab Kahoot nếu đã mở trước khi cài extension.
@@ -88,3 +88,9 @@ Báo lỗi bằng trạng thái và thông báo đã che dữ liệu riêng. Kh�
 Không có đồng hồ: chờ tối đa 15 giây từ khi phát hiện câu; chỉ đoán nếu câu vẫn mở. Có đồng hồ hoặc đồng hồ hiện muộn: dùng thời gian phòng, không tự kéo dài câu. Log tách “Google AI Overview trả”, “Kết quả Google thường trả” và “Nút chuẩn bị bấm”, kèm ID/nội dung để kiểm tra ánh xạ.
 
 API 0.1.3 dùng streaming theo mẫu nhà cung cấp. 403 vẫn có thể do quyền truy cập dịch vụ; key tiền tố hmg không bị app chặn. Chỉ nhập key trong app. HTML 403, key không hợp lệ, quota và quyền model có thông báo riêng khi nhà cung cấp trả mã lỗi nhận diện được.
+
+## Ba nguồn đáp án 0.1.4
+
+Chọn **Chỉ Google Search**, **Chỉ API key**, hoặc **Cả hai** trong phần Cấu hình API. Chế độ được lưu khi Lưu cấu hình/Bắt đầu và qua lần mở lại app. Chỉ API thiếu key hoặc lỗi sẽ báo và dừng, không tự chuyển Google; Chỉ Google không gửi câu hỏi tới API kể cả có key. Cả hai giữ fallback Google nếu API tạm ngưng.
+
+Google mở cửa sổ thường riêng, thu nhỏ và không yêu cầu lấy tiêu điểm. Có một tab trống giữ cửa sổ để tái sử dụng; các tab tìm câu hỏi được dọn sau mỗi tác vụ. Dừng dọn các tab do app tạo, không đóng tab Kahoot hoặc tab người dùng thêm. Không dùng ẩn danh. Chưa có bằng chứng trên Brave máy bạn rằng cửa sổ không bao giờ lóe lên; thanh debugger vẫn do Brave hiển thị.

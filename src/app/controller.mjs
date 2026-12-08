@@ -23,7 +23,8 @@ export class AppController extends EventEmitter {
   publicState() { return structuredClone(this.state); }
   configureApi(config) {
     this.apiBlocked = config.apiBlocked ?? null;
-    this.update({ apiMode: config.apiKey && !this.apiBlocked ? 'parallel' : 'google', apiBlocked: this.apiBlocked });
+    this.answerMode = ['google','api','both'].includes(config.answerMode) ? config.answerMode : 'both';
+    this.update({ answerMode: this.answerMode, apiMode: this.answerMode === 'google' ? 'google' : this.answerMode === 'api' ? 'api' : config.apiKey && !this.apiBlocked ? 'parallel' : 'google', apiBlocked: this.apiBlocked });
   }
   async syncExtension(generation = this.connectionGeneration) {
     const revision = this.selectionRevision;
@@ -92,10 +93,12 @@ export class AppController extends EventEmitter {
     if (!inRoom && ((this.state.selection?.joinField !== 'nickname' && (typeof pin !== 'string' || !/^\d{4,12}$/.test(pin))) || typeof nickname !== 'string' ||
         !nickname.trim() || nickname.length > 50)) throw new Error('Nhập PIN và nickname để tham gia phòng.');
     this.configureApi(config);
-    const api = config.apiKey && !this.apiBlocked ? this.apiFactory(config) : null;
+    const mode = this.answerMode;
+    if (mode === 'api' && (!config.apiKey || this.apiBlocked)) throw new Error(this.apiBlocked ? 'API đang tạm ngưng. Kiểm tra API thành công hoặc đổi key trước khi dùng Chỉ API.' : 'Chế độ Chỉ API cần API key. Nhập key rồi Kiểm tra API.');
+    const api = mode !== 'google' && config.apiKey && !this.apiBlocked ? this.apiFactory(config) : null;
     const session = randomUUID(), epoch = ++this.epoch;
     this.session = session; this.running = true; this.wantRunning = true;
-    this.resumePlayer = { pin: pin ?? '', nickname: nickname?.trim() ?? '' };
+    this.resumePlayer = { pin: pin ?? '', nickname: nickname?.trim() ?? '', answerMode: mode };
     this.coordinator = new Coordinator({
       providers: {
         api: async (q, context) => {
@@ -106,18 +109,31 @@ export class AppController extends EventEmitter {
               const code = error.code ?? 'request-error';
               if (['http-401', 'http-402', 'http-403', 'http-403-html', 'http-429', 'quota-exceeded', 'invalid-api-key', 'model-access-denied'].includes(code)) {
                 this.apiBlocked = code;
-                this.update({ apiMode: 'google', apiBlocked: code });
+                this.update({ apiMode: mode === 'api' ? 'api' : 'google', apiBlocked: code });
                 this.emit('api-blocked', code);
-                this.log(`API tạm ngưng (${code}). Tiếp tục bằng Google; chỉ bật lại khi đổi key hoặc kiểm tra API thành công.`, true);
-              } else this.log(`API lỗi ở câu này (${code}); Google vẫn tiếp tục.`);
+                if (mode !== 'api') this.log(`API tạm ngưng (${code}). Tiếp tục bằng Google; chỉ bật lại khi đổi key hoặc kiểm tra API thành công.`, true);
+              } else if (mode !== 'api') this.log(`API lỗi ở câu này (${code}); Google vẫn tiếp tục.`);
+              if (mode === 'api') this.stop(`API lỗi (${code}). Đã dừng chế độ Chỉ API; không mở Google.`);
             }
             return null;
           }
         },
-        google: (q, { signal }) => this.bridge.request('search', {
-          sessionId: q.sessionId, questionId: q.questionId, kind: q.kind,
-          prompt: q.prompt, options: q.options,
-        }, { signal, timeoutMs: 120000 }),
+        google: async (q, { signal }) => {
+          if (mode === 'api') return null;
+          try {
+            return await this.bridge.request('search', {
+              sessionId: q.sessionId, questionId: q.questionId, kind: q.kind,
+              prompt: q.prompt, options: q.options,
+            }, { signal, timeoutMs: 120000 });
+          }
+          catch (error) {
+            if (!signal.aborted) {
+              if (mode === 'google') this.stop(`Google chưa chạy được (${error.message}). Kiểm tra cửa sổ tìm kiếm rồi Bắt đầu lại.`);
+              else this.log('Google chưa chạy được; API vẫn tiếp tục.');
+            }
+            return null;
+          }
+        },
       },
       submit: async (command, { signal }) => {
         if (!this.running || command.sessionId !== this.session) throw new Error('stopped');
@@ -130,7 +146,7 @@ export class AppController extends EventEmitter {
     this.update({ running: true, reconnecting: false });
     try {
       await this.bridge.request('start', { sessionId: session, ...this.resumePlayer });
-      if (epoch === this.epoch) this.log(api ? 'Đã bắt đầu với API và Google. Đang chờ câu hỏi.' : 'Đã bắt đầu bằng Google. Không cần API key; đang chờ câu hỏi.');
+      if (epoch === this.epoch) this.log(mode === 'api' ? 'Đã bắt đầu Chỉ API. Không mở Google.' : api ? 'Đã bắt đầu với API và Google. Đang chờ câu hỏi.' : 'Đã bắt đầu bằng Google. Không cần API key; đang chờ câu hỏi.');
     } catch {
       if (epoch === this.epoch) this.stop('Không khởi động được. Kiểm tra tab và quyền debugger.');
       throw new Error('Không khởi động được. Kiểm tra tab và quyền debugger.');

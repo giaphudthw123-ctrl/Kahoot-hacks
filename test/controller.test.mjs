@@ -89,3 +89,30 @@ test('0.1.1: reconnect preserves coordinator history; same question is not submi
   await controller.onEvent(wire(controller, 'new-q')); assert.equal(sent, 2);
   controller.stop();
 });
+
+test('0.1.4: Google-only ignores a saved API key and never constructs the API provider',async()=>{
+ const bridge=new FakeBridge(),controller=new AppController(bridge,{apiFactory:()=>{throw new Error('must not create API');}});
+ bridge.request=async(method,params)=>{bridge.calls.push({method,params});return method==='search'?{ids:['B']}:{submitted:true};};
+ select(bridge);await controller.start({...config,answerMode:'google'},player);
+ await controller.onEvent(wire(controller,'google-mode'));
+ assert.equal(bridge.calls.filter(c=>c.method==='search').length,1);controller.stop();
+});
+test('0.1.4: API-only never searches Google, and missing/blocked keys cannot start',async()=>{
+ const bridge=new FakeBridge(),controller=new AppController(bridge,{apiFactory:()=>async()=>({ids:['B']})});
+ bridge.request=async(method,params)=>{bridge.calls.push({method,params});return {submitted:true};};
+ select(bridge);await assert.rejects(controller.start({answerMode:'api'},player),/cần API key/);
+ await assert.rejects(controller.start({...config,answerMode:'api',apiBlocked:'http-403'},player),/tạm ngưng/);
+ await controller.start({...config,answerMode:'api'},player);await controller.onEvent(wire(controller,'api-mode'));
+ assert.equal(bridge.calls.filter(c=>c.method==='search').length,0);
+ assert.match(controller.state.message,/api/);controller.stop();
+});
+test('0.1.4: any API-only provider error reports and stops without Google or random submission',async()=>{
+ for(const code of ['http-403','request-or-format-error']){
+  const bridge=new FakeBridge(),controller=new AppController(bridge,{apiFactory:()=>async()=>{const e=new Error(code);e.code=code;throw e;}});
+  select(bridge);await controller.start({...config,answerMode:'api'},player);
+  await controller.onEvent(wire(controller,'api-error'));
+  assert.equal(controller.running,false);assert.equal(controller.wantRunning,false);
+  assert.match(controller.state.message,/Đã dừng chế độ Chỉ API/);
+  assert.equal(bridge.calls.filter(c=>['search','submit'].includes(c.method)).length,0);
+ }
+});

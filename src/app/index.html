@@ -7,11 +7,12 @@
 <div class="notice">Bản thử nghiệm · Một người chơi · Chỉ dùng trong phòng được chủ phòng cho phép. Khả năng thao tác Kahoot thật chưa nghiệm thu.</div>
 <section class="pair"><div><p class="eyebrow">01 / KẾT NỐI</p><h2>Ghép nối extension</h2><p>Nhập mã này trong extension một lần. App tự nhận tab Kahoot và tự nối lại khi gián đoạn.</p><p id="connection-detail" role="status"></p><div class="connection-chips"><span id="connection-app" class="badge">App ↔ Brave: chưa nối</span><span id="connection-tab" class="badge">Tab: chưa chọn</span><span id="connection-api" class="badge">Đáp án: Google</span></div></div><div><code id="pair-code">…</code><p id="pair-expiry">Mã cố định · chỉ đổi khi bạn chủ động đổi</p><div class="actions"><button id="copy-code" class="secondary">Sao chép mã</button><button id="refresh" class="secondary">Đổi mã</button></div></div></section>
 <div class="columns"><section><p class="eyebrow">02 / NGUỒN ĐÁP ÁN</p><h2>Cấu hình API</h2><form id="config-form">
+<label>Nguồn đáp án<select id="answer-mode"><option value="google">Chỉ Google Search</option><option value="api">Chỉ API key</option><option value="both" selected>Cả API và Google</option></select></label><p id="mode-detail" class="muted"></p>
 <label>Endpoint<input id="endpoint" type="text" inputmode="url" autocomplete="off" spellcheck="false"></label>
 <label>Model<input id="model" autocomplete="off" spellcheck="false"></label>
 <label>API key AI (không bắt buộc)<input id="key" type="password" autocomplete="off" placeholder="Không có key vẫn chơi bằng Google"></label>
 <p id="key-status" class="muted"></p><div class="actions"><button type="submit" class="secondary">Lưu cấu hình</button><button id="test-api" type="button" class="secondary">Kiểm tra API</button></div></form>
-<p class="muted">Có key: API và Google chạy đồng thời. Không có key hoặc API bị ngưng: chỉ Google. Hết thời gian mà chưa rõ đáp án thì chọn ngẫu nhiên.</p></section>
+<p class="muted">Google dùng cửa sổ thường riêng, mở thu nhỏ và không chủ động lấy tiêu điểm. Chỉ API gặp lỗi sẽ báo và dừng. Không đọc được đồng hồ: chờ tối đa 15 giây trước khi chọn ngẫu nhiên nếu câu còn mở.</p></section>
 <section><p class="eyebrow">03 / PHÒNG TRỰC TIẾP</p><h2>Sẵn sàng tham gia</h2><form id="play-form">
 <label>PIN phòng<input id="pin" inputmode="numeric" pattern="[0-9]{4,12}" required autocomplete="off" placeholder="Ví dụ: 123456"></label>
 <label>Nickname<input id="nickname" maxlength="50" required autocomplete="off" placeholder="Tên hiển thị trong phòng"></label>

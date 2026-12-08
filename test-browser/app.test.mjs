@@ -29,6 +29,12 @@ test('Electron UI: preload, state, config validation, code rotation and hide-on-
   assert.equal(state.ok, true); assert.equal('apiKey' in state.value.config, false);
   assert.equal(await page.locator('#start').isDisabled(), false);
   assert.match(await page.locator('#key-status').textContent(), /vẫn chơi bằng Google/);
+  for (const mode of ['google','api','both']) {
+    await page.selectOption('#answer-mode',mode);
+    await page.locator('#config-form button[type=submit]').click();
+    await page.waitForFunction(mode=>document.querySelector('#answer-mode').value===mode&&!document.querySelector('#answer-mode').dataset.dirty,mode);
+    assert.equal((await page.evaluate(()=>window.kahootApp.state())).value.config.answerMode,mode);
+  }
   const first = await page.locator('#pair-code').textContent();
   await page.locator('#refresh').click();
   await page.waitForFunction(first => document.querySelector('#pair-code').textContent !== first, first);
