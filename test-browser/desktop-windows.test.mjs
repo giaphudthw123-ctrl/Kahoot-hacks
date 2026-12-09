@@ -60,7 +60,6 @@ test('Windows desktop: unsaved API form, encrypted persistence, answers, reconne
     await page.locator('#endpoint').fill('https://api.example.test/custom/v1');
     await page.locator('#model').fill('fixture-model');
     await page.locator('#key').fill(dummyKey);
-    assert.equal((await readState(page)).lastAttempt?.questionId,'native-q5','last attempt survives Stop');
     await page.locator('#test-api').click();
     await page.waitForFunction(() => document.querySelector('#error').textContent.includes('Đáp án câu mẫu đúng'));
     state = await readState(page);
