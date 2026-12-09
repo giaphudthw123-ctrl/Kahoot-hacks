@@ -60,6 +60,7 @@ test('Windows desktop: unsaved API form, encrypted persistence, answers, reconne
     await page.locator('#endpoint').fill('https://api.example.test/custom/v1');
     await page.locator('#model').fill('fixture-model');
     await page.locator('#key').fill(dummyKey);
+    assert.equal((await readState(page)).lastAttempt?.questionId,'native-q5','last attempt survives Stop');
     await page.locator('#test-api').click();
     await page.waitForFunction(() => document.querySelector('#error').textContent.includes('Đáp án câu mẫu đúng'));
     state = await readState(page);
@@ -125,9 +126,12 @@ test('Windows desktop: unsaved API form, encrypted persistence, answers, reconne
     peer.question('native-q5');
     await until(() => peer.submissions.length === 5);
     assert.equal(peer.submissions[4].source, 'google');
+    await until(async()=> (await readState(page)).lastAttempt?.status === 'submitted');
+    assert.equal((await readState(page)).lastAttempt.source,'google');
     assert.equal(await application.evaluate(() => globalThis.__testApiRequests.length), 0);
     await page.locator('#stop').click();
     await page.waitForFunction(() => document.querySelector('#running').textContent === 'Đã dừng');
+    assert.equal((await readState(page)).lastAttempt?.questionId,'native-q5','last attempt survives Stop');
     await page.locator('#test-api').click();
     await page.waitForFunction(() => document.querySelector('#error').textContent.includes('Đáp án câu mẫu đúng'));
     assert.equal((await readState(page)).apiBlocked, null);
@@ -146,7 +150,7 @@ test('Windows desktop: unsaved API form, encrypted persistence, answers, reconne
       platform: process.platform, packaged: Boolean(process.env.KAHOOT_ELECTRON_PATH), status: 'passed',
       real: ['Electron Windows process', 'UI/preload/IPC', 'Windows safeStorage encrypt/decrypt after restart', 'clipboard', 'WebSocket bridge', 'main-process provider/arbiter'],
       fixtures: ['API responses', 'extension protocol peer', 'question snapshots', 'Google answer candidates'],
-      checked: ['current unsaved config', 'fixed code after process restart', 'Start in lobby without PIN', 'API answer', 'resume without duplicate', 'quota fallback', 'quota persistence', 'manual API re-enable', 'answer mode persistence', 'close hides window'],
+      checked: ['current unsaved config', 'fixed code after process restart', 'Start in lobby without PIN', 'API answer', 'resume without duplicate', 'quota fallback', 'quota persistence', 'manual API re-enable', 'answer mode persistence', 'last attempt retained', 'close hides window'],
       unverified: ['Brave MV3 extension installed on a user computer', 'real Kahoot room DOM', 'live Google Search', 'live user API', 'clicking Windows shell tray menu'],
     }, null, 2));
   });

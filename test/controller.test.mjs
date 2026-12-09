@@ -116,3 +116,32 @@ test('0.1.4: any API-only provider error reports and stops without Google or ran
   assert.equal(bridge.calls.filter(c=>['search','submit'].includes(c.method)).length,0);
  }
 });
+
+test('0.1.5: last attempt records Google versus random and survives result-screen clearing',async()=>{
+ const bridge=new FakeBridge(),controller=new AppController(bridge);
+ bridge.request=async method=>method==='search'?{ids:['B']}:{submitted:true};
+ select(bridge);await controller.start({answerMode:'google'},player);
+ const snapshot=wire(controller,'last-attempt');await controller.onEvent(snapshot);
+ assert.equal(controller.state.lastAttempt.status,'submitted');assert.equal(controller.state.lastAttempt.source,'google');
+ await controller.onEvent({name:'phase',value:{sessionId:controller.session,phase:'waiting'}});
+ assert.equal(controller.state.reading,null);assert.deepEqual(controller.state.lastAttempt.answer,{ids:['B']});
+ controller.stop();assert.equal(controller.state.lastAttempt.status,'submitted');
+});
+test('0.1.5: Google ambiguity and connection interruptions remain visible in the last attempt',async()=>{
+ const bridge=new FakeBridge(),controller=new AppController(bridge);
+ bridge.request=async method=>method==='search'?new Promise(()=>{}):{submitted:true};
+ select(bridge);await controller.start({answerMode:'google'},player);
+ const snapshot=wire(controller,'interrupted');const solving=controller.onEvent(snapshot);
+ await controller.onEvent({name:'search-status',value:{sessionId:controller.session,questionId:'interrupted',stage:'ambiguous',excerpt:'Đáp án chưa rõ'}});
+ assert.equal(controller.state.lastAttempt.googleStatus,'ambiguous');
+ await controller.onEvent({name:'join-status',value:{sessionId:controller.session,stage:'ready'}});
+ assert.doesNotMatch(controller.state.message,/Đã xác nhận vào phòng/);
+ controller.pauseConnection();await solving;
+ assert.equal(controller.state.lastAttempt.reason,'connection-lost');assert.equal(controller.state.lastAttempt.googleExcerpt,'Đáp án chưa rõ');controller.stop();
+});
+test('0.1.5: failed target confirmation is retained without claiming an answer was submitted',async()=>{
+ const bridge=new FakeBridge(),controller=new AppController(bridge);
+ bridge.request=async method=>{if(method==='search')return {ids:['B']};if(method==='submit')throw new Error('choice-target-mismatch');return {started:true};};
+ select(bridge);await controller.start({answerMode:'google'},player);await controller.onEvent(wire(controller,'failed-target'));
+ assert.equal(controller.state.lastAttempt.status,'failed');assert.equal(controller.state.lastAttempt.submitError,'choice-target-mismatch');controller.stop();
+});

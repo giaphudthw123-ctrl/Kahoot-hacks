@@ -1,6 +1,6 @@
 import { searchUrl, matchEvidence } from './search.mjs';
 import { inspectorExpression } from './adapter.mjs';
-import { SearchWindow } from './search-window.mjs';
+import { SearchTabs } from './search-window.mjs';
 
 export function startWorker(chrome, WebSocket, options = {}) {
 
@@ -174,7 +174,7 @@ async function start(params, signal) {
   if (!inRoom && ((initial.joinField !== 'nickname' && !/^\d{4,12}$/.test(params.pin)) || !params.nickname.trim())) throw new Error('invalid-player');
   selectedInfo = { title: tab.title ?? 'Kahoot', phase: initial.phase, joinField: initial.joinField };
   answerMode = ['google','api','both'].includes(params.answerMode) ? params.answerMode : 'both';
-  searchWindow = answerMode === 'api' ? null : new SearchWindow(chrome);
+  searchWindow = answerMode === 'api' ? null : new SearchTabs(chrome, selectedTab);
   runAbort = new AbortController();
   const sid = params.sessionId; sessionId = sid; running = true;
   try {
@@ -195,29 +195,39 @@ async function search(q, signal) {
   const owner = searchWindow;
   let tab;
   try { tab = await owner.open(searchUrl(q), signal); }
-  catch { ensure(signal,sid); throw new Error('google-window-unavailable'); }
+  catch { ensure(signal,sid); throw new Error('google-tab-unavailable'); }
   try {
     ensure(signal, sid);
     const deadline = Date.now() + 120000;
+    let previousStage = '', lastExcerpt = '', lastReport = 0;
+    const report = (stage, blocks = []) => {
+      const excerpt = (blocks.find(b => b.kind === 'ai-overview')?.text ?? '').slice(0,800);
+      if (stage === previousStage && (excerpt === lastExcerpt || Date.now() - lastReport < 1000)) return;
+      previousStage = stage; lastExcerpt = excerpt; lastReport = Date.now();
+      event('search-status', { sessionId: sid, questionId: q.questionId, stage, excerpt });
+    };
+    report('loading');
     while (Date.now() < deadline) {
       ensure(signal, sid);
       try {
         const data = await chrome.tabs.sendMessage(tab.id, { type: 'read-search' });
-        if (data?.blocked) return null;
+        if (data?.blocked) { report('blocked'); return null; }
         if (Array.isArray(data?.blocks)) {
           const answer = matchEvidence(q, data.blocks);
+          report(answer ? 'matched' : data.blocks.some(b => b.kind === 'ai-overview') ? 'ambiguous' : data.blocks.length ? 'no-overview' : 'loading', data.blocks);
           if (answer) {
             event('search-evidence', { sessionId: sid, questionId: q.questionId,
               kind: data.blocks.some(b => b.kind === 'ai-overview') ? 'ai-overview' : 'search-result',
-              ids: answer.ids, texts: q.options.filter(o => answer.ids.includes(o.id)).map(o => o.text) });
+              ids: answer.ids, texts: q.options.filter(o => answer.ids.includes(o.id)).map(o => o.text),
+              excerpt: data.blocks.find(b => matchEvidence(q,[b])?.ids.join(',') === answer.ids.join(','))?.text.slice(0,800) ?? '' });
             return answer;
           }
         }
       } catch {
         const current = await chrome.tabs.get(tab.id).catch(() => null);
-        if (!current) return null;
+        if (!current) { report('closed'); return null; }
         const url = new URL(current.url || 'https://www.google.com');
-        if (url.hostname !== 'www.google.com' || url.pathname.startsWith('/sorry')) return null;
+        if (url.hostname !== 'www.google.com' || url.pathname.startsWith('/sorry')) { report('blocked'); return null; }
       }
       await pause(200, signal);
     }

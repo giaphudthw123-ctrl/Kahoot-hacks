@@ -2,3 +2,5 @@
 .connection-chips{display:flex;gap:7px;flex-wrap:wrap}.connection-chips .badge{font-size:10px}#connection-detail{max-width:470px;overflow-wrap:anywhere}#start-reason{color:#d3efaf;font-size:12px}.pair>div:first-child{min-width:0}.pair>div:last-child{max-width:350px}#pair-expiry{max-width:350px}.pair .actions{justify-content:flex-end}.pair .actions button:first-child{flex:initial;display:block}
 
 select:disabled{opacity:.5}#mode-detail{min-height:34px}
+
+#attempt-excerpt{white-space:pre-wrap;overflow-wrap:anywhere;color:#b9afca;font-size:12px;border-left:2px solid #514761;margin:8px 0;padding-left:12px}

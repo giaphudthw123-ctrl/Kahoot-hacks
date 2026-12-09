@@ -80,14 +80,16 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
   },{extensionId,urls});
   await page.addScriptTag({content:await fs.readFile('extension/content.js','utf8')});
   await page.waitForFunction(()=>window.__contentHandlers.length===1);
+  let googleBlocks=[{kind:'ai-overview',text:'Đáp án đúng là A. Does, listen.'}];
+  const searchTabs=[];
   const chrome = {
     runtime:{id:extensionId,getManifest:()=>({version:'0.1.2'}),onMessage:event()},
     storage:{ local:{get:async()=>storage,set:async value=>Object.assign(storage,value)},session:{get:async()=>({}),set:async()=>{}} },
     scripting:{executeScript:async()=>{}},
-    windows:{create:async()=>({id:9,tabs:[{id:90,index:0}]}),get:async()=>({id:9})},
-    tabs:{ query:async()=>[{id:7,url:'https://kahoot.it/join',title:'Kahoot'}],get:async()=>({id:7,url:'https://kahoot.it/join',title:'Kahoot'}),
-      create:async()=>({id:8}),
-      sendMessage:(_id,message)=>_id===8 ? Promise.resolve({blocked:false,blocks:[{kind:'direct',text:'Are, listening'},{kind:'ai-overview',text:'Thông tin tổng quan do AI tạo\nĐáp án đúng là A. Does, listen.\nCâu hoàn chỉnh: Does she listen to music every evening?'}]}) : page.evaluate(({message,extensionId})=>new Promise(resolve=>window.__contentHandlers[0](message,{id:extensionId},resolve)),{message,extensionId}),
+    windows:{create:async()=>{throw new Error('must not create a window');}},
+    tabs:{ query:async()=>[{id:7,url:'https://kahoot.it/join',title:'Kahoot'}],get:async()=>({id:7,windowId:9,url:'https://kahoot.it/join',title:'Kahoot'}),
+      create:async data=>{searchTabs.push(data);return {id:8};},
+      sendMessage:(_id,message)=>_id===8 ? Promise.resolve({blocked:false,blocks:googleBlocks}) : page.evaluate(({message,extensionId})=>new Promise(resolve=>window.__contentHandlers[0](message,{id:extensionId},resolve)),{message,extensionId}),
       remove:async()=>{},onRemoved:ignoreEvent(),onUpdated:ignoreEvent() },
     debugger:{attach:async()=>{},detach:async()=>{},sendCommand:(_source,method,params)=>cdp.send(method,params),onDetach:ignoreEvent()},
     alarms:{create:async()=>{},onAlarm:ignoreEvent()},
@@ -139,5 +141,22 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
   const submitted=await bridge.request('submit',{sessionId:'nickname-only',questionId:music.questionId,transactionId:'music-A',answer});
   assert.equal(submitted.submitted,true);
   assert.equal(await page.evaluate(()=>window.musicSelection),0,'Google A must click Does, listen even if A is rendered last');
+  googleBlocks=[{kind:'ai-overview',text:'Đáp án đúng là B. am, going.\nI am not going to school today because I’m sick.'}];
+  const negativeSnapshot=new Promise(resolve=>bridge.on('event',e=>{if(e.name==='snapshot'&&e.value.prompt.startsWith('8.'))resolve(e.value);}));
+  await page.evaluate(()=>{
+    document.querySelectorAll('[data-functional-selector="answer-sent-feedback"]').forEach(n=>n.remove());
+    window.setQuestion('single',15);
+    document.querySelector('[data-functional-selector="block-title"]').textContent='8. I _____ not _____ to school today because I’m sick.';
+    const answers=document.querySelector('#answers');answers.innerHTML='';
+    ['A. go','B. am, going','C. goes','D. am, go'].forEach((text,index)=>{
+      const button=document.createElement('button');button.dataset.functionalSelector=`answer-${index}`;button.textContent=text;
+      button.onclick=e=>{if(!e.isTrusted)return;window.negativeSelection=index;const feedback=document.createElement('p');feedback.dataset.functionalSelector='answer-sent-feedback';feedback.textContent='Answer sent';document.body.append(feedback);};answers.append(button);
+    });
+  });
+  const negative=await negativeSnapshot;
+  const negativeAnswer=await bridge.request('search',negative);assert.deepEqual(negativeAnswer,{ids:['B']});
+  await bridge.request('submit',{sessionId:'nickname-only',questionId:negative.questionId,transactionId:'negative-B',answer:negativeAnswer});
+  assert.equal(await page.evaluate(()=>window.negativeSelection),1);
+  assert.equal(searchTabs.length,2);for(const tab of searchTabs){assert.equal(tab.windowId,9);assert.equal(tab.openerTabId,7);assert.equal(tab.active,false);assert.notEqual(tab.url,'about:blank');}
   await bridge.request('stop');
 });

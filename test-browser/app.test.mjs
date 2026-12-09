@@ -8,7 +8,7 @@ import { WebSocket } from 'ws';
 
 test('Electron UI: preload, state, config validation, code rotation and hide-on-close', { timeout: 30000 }, async t => {
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'kahoot-electron-'));
-  let application, ws;
+  let application, ws, sessionId;
   t.after(async () => { ws?.terminate(); if (application) await application.close(); await fs.rm(profile, { force: true, recursive: true, maxRetries: 5, retryDelay: 200 }); });
   const args = ['.', '--no-sandbox', '--disable-gpu'];
   if (process.platform === 'linux') args.push('--ozone-platform=headless', '--kahoot-headless-test');
@@ -49,6 +49,7 @@ test('Electron UI: preload, state, config validation, code rotation and hide-on-
   ws.on('message', raw => {
     const message = JSON.parse(raw.toString());
     if (message.type === 'authenticated') ws.send(JSON.stringify({ type: 'event', name: 'selected', value: { selected: true, protocol: 2, phase: 'lobby', title: 'Đã vào!', tabId: 7, version: '0.1.1' } }));
+    if (message.type === 'request' && message.method === 'start') sessionId = message.params.sessionId;
     if (message.type === 'request') ws.send(JSON.stringify({ type: 'response', id: message.id, ok: true,
       value: message.method === 'status' ? { selected: true, protocol: 2, phase: 'lobby', title: 'Đã vào!', tabId: 7, version: '0.1.1' } : { started: true } }));
   });
@@ -63,6 +64,15 @@ test('Electron UI: preload, state, config validation, code rotation and hide-on-
   await page.locator('#start').click();
   await page.waitForFunction(() => document.querySelector('#running').textContent === 'Đang chạy');
   assert.match(await page.locator('#message').textContent(), /bằng Google/);
+  const now=Date.now();
+  ws.send(JSON.stringify({type:'event',name:'snapshot',value:{sessionId,questionId:'ui-evidence',kind:'single',prompt:'Evidence remains after result',options:[{id:'A',text:'One'},{id:'B',text:'Two'}],hasMedia:false,source:'inspector',detectedWallMs:now,emittedWallMs:now,remainingMs:5000}}));
+  await page.waitForFunction(()=>document.querySelector('#attempt-question').textContent==='Evidence remains after result');
+  ws.send(JSON.stringify({type:'event',name:'search-status',value:{sessionId,questionId:'ui-evidence',stage:'ambiguous',excerpt:'AI answer not uniquely matched'}}));
+  await page.waitForFunction(()=>document.querySelector('#attempt-excerpt').textContent==='AI answer not uniquely matched');
+  ws.send(JSON.stringify({type:'event',name:'phase',value:{sessionId,phase:'waiting'}}));
+  await page.waitForFunction(()=>document.querySelector('#read-question').textContent==='');
+  assert.equal(await page.locator('#attempt-question').textContent(),'Evidence remains after result');
+  assert.match(await page.locator('#attempt-result').textContent(),/Kahoot đã đóng câu/);
   await page.locator('#stop').click();
   await page.waitForFunction(() => document.querySelector('#running').textContent === 'Đã dừng');
   assert.equal(ws.readyState, WebSocket.OPEN);

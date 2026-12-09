@@ -1,47 +1,29 @@
-// One ordinary window owned by this run. Never reuse or focus a user's window.
-export class SearchWindow {
-  constructor(chrome) { this.chrome = chrome; this.windowId = null; this.owned = new Set(); this.pending = null; this.closed = false; }
-  async ensureWindow() {
-    if (this.pending) return this.pending;
-    this.pending = (async () => {
-      if (this.closed) throw new Error('cancelled');
-      if (this.windowId != null) {
-        try { await this.chrome.windows.get(this.windowId); return this.windowId; }
-        catch { this.windowId = null; }
-      }
-      const window = await this.chrome.windows.create({ url: 'about:blank', type: 'normal', incognito: false, focused: false, state: 'minimized' });
-      this.windowId = window.id;
-      const tabs = window.tabs ?? await this.chrome.tabs.query({ windowId: window.id });
-      const anchor = tabs.find(tab => tab.index === 0) ?? tabs[0];
-      if (Number.isInteger(anchor?.id)) this.owned.add(anchor.id);
-      if (this.closed) {
-        await this.removeOwned(); throw new Error('cancelled');
-      }
-      return window.id;
-    })().finally(() => { this.pending = null; });
-    return this.pending;
-  }
+// Search tabs belong to the selected Kahoot window. No windows or blank anchors.
+export class SearchTabs {
+  constructor(chrome, kahootTabId) { this.chrome = chrome; this.kahootTabId = kahootTabId; this.owned = new Set(); this.pending = new Set(); this.closed = false; }
   async open(url, signal) {
     signal?.throwIfAborted();
-    const windowId = await this.ensureWindow();
+    if (this.closed) throw new Error('cancelled');
+    const kahoot = await this.chrome.tabs.get(this.kahootTabId);
     signal?.throwIfAborted();
     if (this.closed) throw new Error('cancelled');
-    const tab = await this.chrome.tabs.create({ url, windowId, active: false });
-    this.owned.add(tab.id);
-    if (this.closed || signal?.aborted) {
-      await this.release(tab.id); throw new Error('cancelled');
-    }
-    return tab;
+    if (!Number.isInteger(kahoot.windowId) || !kahoot.url || new URL(kahoot.url).origin !== 'https://kahoot.it') throw new Error('wrong-tab');
+    const creating = this.chrome.tabs.create({ url, windowId: kahoot.windowId, openerTabId: this.kahootTabId, active: false });
+    this.pending.add(creating);
+    try {
+      const tab = await creating;
+      this.owned.add(tab.id);
+      if (this.closed || signal?.aborted) { await this.release(tab.id); throw new Error('cancelled'); }
+      return tab;
+    } finally { this.pending.delete(creating); }
   }
   async release(id) {
     if (!this.owned.delete(id)) return;
     await this.chrome.tabs.remove(id).catch(() => {});
   }
-  async removeOwned() { await Promise.all([...this.owned].map(id => this.release(id))); }
   async close() {
     this.closed = true;
-    await this.pending?.catch(() => {});
-    await this.removeOwned(); this.windowId = null;
-    // Removing our last tab lets Chrome close the window. Any user-added tabs survive.
+    await Promise.allSettled([...this.pending]);
+    await Promise.all([...this.owned].map(id => this.release(id)));
   }
 }

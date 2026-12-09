@@ -1,3 +1,13 @@
+# Kiểm chứng bổ sung 0.1.5
+
+69/70 unit/integration tests đạt; API tab mock xác nhận windowId của Kahoot, openerTabId, active:false, không windows.create/about:blank, race hủy dọn đúng tab. Controller giữ lastAttempt sau result/Stop và ghi rõ Google ambiguity/kết nối gián đoạn.
+
+Browser UI kiểm tra giữ bản ghi khi reading đã bị xóa; CDP fixture chạy câu nhạc chọn A và câu 8 “I ... not ... to school today because I’m sick” với Google fixture B → click B. Google/window/runtime chuyển thông điệp vẫn là mock, không coi đây là nghiệm thu Google/Kahoot thật.
+
+Workflow Windows kiểm tra DOM/CDP, UI native và packaged exe; cần đối chiếu run 0.1.5. Các báo cáo cũ dưới đây là lịch sử. Việc bỏ cửa sổ riêng sửa được nguyên nhân tab blank, chưa đủ chứng minh mọi câu sẽ được chọn đúng hoặc kịp hạn.
+
+---
+
 # Kiểm chứng bổ sung 0.1.4
 
 67/67 unit/integration tests đạt: ba nguồn độc lập, API-only lỗi/thiếu key/blocked dừng và không Google, worker từ chối search trong API-only. Window mock kiểm tra normal/incognito:false/focused:false/minimized, inactive search tabs, reuse và cleanup khi abort/create đua nhau; giữ tab không sở hữu.

@@ -1,15 +1,15 @@
-# Kahoot Assistant 0.1.4 — bản thử nghiệm
+# Kahoot Assistant 0.1.5 — bản thử nghiệm
 
-- Thêm bộ chọn **Chỉ Google Search / Chỉ API key / Cả hai**, lưu qua lần mở lại app. Chỉ Google không gọi API khi chơi. Chỉ API thiếu key/lỗi thì báo và dừng, không tự mở Google.
-- Google dùng **cửa sổ thường riêng**, mở thu nhỏ với focused:false; tab tìm kiếm active:false. Giữ cửa sổ Kahoot hiện tại, không giả lập Ctrl+N. Dùng lại cửa sổ tìm kiếm trong phiên và dọn đúng tab do app tạo khi dừng.
-- Giữ streaming API, ưu tiên AI Overview, kiểm tra nút và hạn chờ theo đồng hồ; chưa đọc được đồng hồ thì 15 giây.
+- Bỏ cửa sổ Google riêng và tab neo about:blank của 0.1.4. Google mở tab nền trong **đúng cửa sổ chứa Kahoot**, active:false; không gọi tạo cửa sổ hoặc lệnh focus.
+- Thêm **Lần xử lý gần nhất**, giữ câu/nguồn/đáp án/lý do gián đoạn hoặc ngẫu nhiên sau màn kết quả. Hiển thị trạng thái Google và đoạn AI đọc được, không coi mở tab là đã có đáp án.
+- Giữ ba chế độ Google/API/Cả hai, API-only lỗi thì dừng, đồng hồ phòng và fallback 15 giây khi chưa có đồng hồ.
 
 ## Cập nhật
 
-Tải `Kahoot-Assistant-0.1.4-Windows-x64.zip`, giải nén toàn bộ. Thoát app cũ từ menu khay; cập nhật **cả app và extension**, tải lại Kahoot. App/popup phải hiện 0.1.4. Chọn nguồn ở phần Cấu hình API rồi Bắt đầu; mã ghép nối cố định giữ nguyên.
+Tải `Kahoot-Assistant-0.1.5-Windows-x64.zip`, giải nén toàn bộ. Thoát app cũ từ menu khay; cập nhật **cả app và extension**, tải lại Kahoot. App/popup phải hiện 0.1.5. Đóng thủ công cửa sổ about:blank cũ nếu còn; bản mới không tự đóng cửa sổ từ phiên cũ vì không còn theo dõi quyền sở hữu của nó.
 
-## Kiểm chứng và giới hạn
+## Kiểm chứng
 
-67 unit/integration tests và các kịch bản UI/DOM/CDP cục bộ đã đạt. Workflow Windows bắt buộc kiểm tra CDP, UI/native restart và chính exe đóng gói trước phát hành.
+70 unit/integration tests và các kịch bản UI/DOM/CDP đã đạt. Test fixture chạy đúng câu 8 trong ảnh: Google fixture trả B → trusted CDP bấm B. Quy trình Windows bắt buộc qua CDP, UI native và chính exe đóng gói trước phát hành.
 
-Chrome window APIs mới được kiểm tra bằng mock; full MV3 bị chính sách Cloud chặn. Chưa nghiệm thu không giành tiêu điểm trên Brave/Windows máy người dùng; cửa sổ vẫn có thể lóe thoáng tùy OS. Thanh debugger vẫn hiện. Google/Kahoot live và key API thật chưa được xác minh; 403 vẫn có thể do dịch vụ từ chối. Xem FEATURESPEC-0.1.4.md và VERIFICATION.md.
+Chưa xác minh trên Brave/Kahoot/Google thật. Sửa tab trống không bảo đảm Google trả đúng/kịp, và chưa xác định được nguyên nhân duy nhất của lần chọn sai từ screenshot. Khi không có đáp án hợp lệ trước hạn, app vẫn chọn ngẫu nhiên theo spec và ghi rõ nguồn. Xem BUGSPEC-0.1.5.md.

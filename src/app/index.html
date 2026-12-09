@@ -12,7 +12,7 @@
 <label>Model<input id="model" autocomplete="off" spellcheck="false"></label>
 <label>API key AI (không bắt buộc)<input id="key" type="password" autocomplete="off" placeholder="Không có key vẫn chơi bằng Google"></label>
 <p id="key-status" class="muted"></p><div class="actions"><button type="submit" class="secondary">Lưu cấu hình</button><button id="test-api" type="button" class="secondary">Kiểm tra API</button></div></form>
-<p class="muted">Google dùng cửa sổ thường riêng, mở thu nhỏ và không chủ động lấy tiêu điểm. Chỉ API gặp lỗi sẽ báo và dừng. Không đọc được đồng hồ: chờ tối đa 15 giây trước khi chọn ngẫu nhiên nếu câu còn mở.</p></section>
+<p class="muted">Google mở tab nền trong đúng cửa sổ Brave có Kahoot, không tạo cửa sổ riêng hoặc tab trống. Chỉ API gặp lỗi sẽ báo và dừng. Không đọc được đồng hồ: chờ tối đa 15 giây trước khi chọn ngẫu nhiên nếu câu còn mở.</p></section>
 <section><p class="eyebrow">03 / PHÒNG TRỰC TIẾP</p><h2>Sẵn sàng tham gia</h2><form id="play-form">
 <label>PIN phòng<input id="pin" inputmode="numeric" pattern="[0-9]{4,12}" required autocomplete="off" placeholder="Ví dụ: 123456"></label>
 <label>Nickname<input id="nickname" maxlength="50" required autocomplete="off" placeholder="Tên hiển thị trong phòng"></label>
@@ -20,6 +20,7 @@
 <div class="actions"><button id="start" type="submit">Bắt đầu <span>→</span></button><button id="stop" type="button" class="danger">Dừng</button></div></form>
 <p class="muted">Brave hiện thanh thông báo debugger khi chạy. Đóng cửa sổ app sẽ thu vào khay; chọn Thoát trong menu khay để thoát hẳn.</p></section></div>
 <section><h2>Dữ liệu đọc từ tab</h2><p id="read-source">Chưa đọc câu hỏi.</p><p id="read-question"></p><ul id="read-options"></ul><p id="read-reason" class="muted"></p></section>
+<section class="activity"><h2>Lần xử lý gần nhất</h2><p id="attempt-question"></p><p id="attempt-result"></p><p id="attempt-google" class="muted"></p><blockquote id="attempt-excerpt"></blockquote></section>
 <section class="activity"><div class="section-head"><h2>Hoạt động</h2><span id="running" class="badge">Đã dừng</span></div><p id="message" role="status">Đang khởi động…</p><p id="error" role="alert"></p><ol id="logs"></ol></section>
 <footer>Đáp án nhanh nhất có thể · Không bảo đảm đúng mọi câu · Câu đa phương tiện và ý kiến dành cho bạn</footer>
 </main><script src="renderer.js"></script></body></html>

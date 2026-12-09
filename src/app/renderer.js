@@ -29,6 +29,17 @@ function render(state) {
     const li = document.createElement('li'); li.textContent = `${option.id}. ${option.text}`; return li;
   }));
   $('read-reason').textContent = state.reading?.manualReason ? `Lý do nhường: ${state.reading.manualReason}` : state.readError ? `Lỗi đọc: ${state.readError}` : '';
+  const attempt = state.lastAttempt;
+  $('attempt-question').textContent = attempt?.prompt ?? 'Chưa có câu hỏi.';
+  const status = { solving: 'Đang tìm đáp án', preparing: 'Đang gửi', submitted: 'Đã gửi (chưa xác minh đúng/sai)', cancelled: 'Đã hủy', failed: 'Gửi chưa được xác nhận', skipped: 'Đã bỏ qua', manual: 'Bạn tự trả lời' };
+  const source = { google: 'Google', api: 'API', random: 'Ngẫu nhiên vì hết hạn chờ' };
+  const selectedAnswer = attempt?.answer?.ids ? attempt.options.filter(o => attempt.answer.ids.includes(o.id)).map(o => `${o.id} → ${o.text}`).join(' | ') : attempt?.answer?.text ?? '';
+  const reasons = { 'phase-waiting': 'Kahoot đã đóng câu khi app còn tìm đáp án', 'connection-lost': 'Kết nối gián đoạn', 'tab-loading': 'Tab Kahoot tải lại', 'deadline-no-valid-answer': 'Chưa có đáp án hợp lệ trước hạn', 'manual-answer': 'Bạn đã thao tác câu này' };
+  const submitErrors = { 'choice-target-mismatch': 'Vị trí nút không khớp lựa chọn', 'stale-question': 'Câu đã thay đổi trước khi gửi', 'question-unavailable': 'Câu không còn sẵn sàng', obscured: 'Nút bị che', 'not-interactable': 'Nút chưa sẵn sàng' };
+  $('attempt-result').textContent = attempt ? [status[attempt.status] ?? attempt.status, source[attempt.source], selectedAnswer, reasons[attempt.reason] ?? attempt.reason, submitErrors[attempt.submitError] ?? attempt.submitError].filter(Boolean).join(' · ') : '';
+  const googleStates = { loading: 'Đang tải', 'no-overview': 'Chưa đọc được AI Overview', ambiguous: 'AI Overview chưa khớp đáp án', matched: 'Đã khớp đáp án', blocked: 'Bị chặn/cần xác minh', closed: 'Tab đã đóng' };
+  $('attempt-google').textContent = attempt?.googleStatus ? `Google: ${googleStates[attempt.googleStatus] ?? attempt.googleStatus}` : '';
+  $('attempt-excerpt').textContent = attempt?.googleExcerpt ?? '';
   $('start').disabled = busy || state.running || state.reconnecting;
   $('stop').disabled = !state.running && !state.reconnecting;
   const inRoom = selected && ['lobby', 'question', 'waiting', 'intro'].includes(state.selection?.phase);

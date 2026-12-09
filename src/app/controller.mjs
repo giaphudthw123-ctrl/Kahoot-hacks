@@ -21,6 +21,13 @@ export class AppController extends EventEmitter {
   }
   update(patch) { Object.assign(this.state, patch); this.emit('state', this.publicState()); }
   publicState() { return structuredClone(this.state); }
+  recordAttempt(questionId, patch) {
+    if (this.state.lastAttempt?.questionId === questionId) this.update({ lastAttempt: { ...this.state.lastAttempt, ...patch } });
+  }
+  interruptAttempt(reason) {
+    const attempt = this.state.lastAttempt;
+    if (attempt && ['solving','preparing'].includes(attempt.status)) this.recordAttempt(attempt.questionId, { status: 'cancelled', reason });
+  }
   configureApi(config) {
     this.apiBlocked = config.apiBlocked ?? null;
     this.answerMode = ['google','api','both'].includes(config.answerMode) ? config.answerMode : 'both';
@@ -37,6 +44,7 @@ export class AppController extends EventEmitter {
   acceptStatus(status) {
     if (!this.bridge.connected || !status || typeof status.selected !== 'boolean') return;
     if (!status.selected && this.running) {
+      this.interruptAttempt('tab-loading');
       ++this.epoch; this.coordinator?.stop('tab-loading'); this.running = false;
       this.update({ running: false, reconnecting: this.wantRunning });
       this.log('Tab Kahoot đang tải lại. Giữ phiên chơi và chờ nhận lại tab.');
@@ -53,8 +61,9 @@ export class AppController extends EventEmitter {
     if (this.wantRunning && !this.running && status.selected) void this.resumeConnection();
   }
   pauseConnection() {
+    this.interruptAttempt('connection-lost');
     ++this.epoch; this.coordinator?.stop('connection-lost'); this.running = false;
-    this.update({ connected: false, selected: false, selection: null, running: false, reconnecting: this.wantRunning });
+    this.update({ connected: false, selected: false, selection: null, reading: null, running: false, reconnecting: this.wantRunning });
     this.log(this.wantRunning ? 'Kết nối gián đoạn. Đang tự nối lại; không cần nhập lại mã.' : 'Chưa nối được Brave. Extension sẽ tự kết nối lại bằng mã đã lưu.');
   }
   async resumeConnection() {
@@ -137,9 +146,16 @@ export class AppController extends EventEmitter {
       },
       submit: async (command, { signal }) => {
         if (!this.running || command.sessionId !== this.session) throw new Error('stopped');
-        const result = await this.bridge.request('submit', {
-          ...command, transactionId: `${session}:${command.questionId}:${command.generation}`,
-        }, { signal, timeoutMs: 5000 });
+        this.recordAttempt(command.questionId, { status: 'preparing', source: command.source, answer: command.answer });
+        let result;
+        try {
+          result = await this.bridge.request('submit', {
+            ...command, transactionId: `${session}:${command.questionId}:${command.generation}`,
+          }, { signal, timeoutMs: 5000 });
+        } catch (error) {
+          this.recordAttempt(command.questionId, { submitError: /^[a-z-]{1,60}$/.test(error.message) ? error.message : 'submit-error' });
+          throw error;
+        }
         if (result?.submitted !== true) throw new Error('submit-unconfirmed');
       },
     });
@@ -153,6 +169,7 @@ export class AppController extends EventEmitter {
     }
   }
   stop(reason = 'Đã dừng.') {
+    this.interruptAttempt(reason);
     ++this.epoch; this.wantRunning = false; this.running = false; this.coordinator?.stop(); this.session = null; this.resumePlayer = null;
     this.update({ running: false, reconnecting: false, reading: null, readError: null }); this.log(reason);
     if (this.bridge.connected) this.stopping = this.bridge.request('stop', {}, { timeoutMs: 2000 }).catch(() => {});
@@ -169,6 +186,7 @@ export class AppController extends EventEmitter {
     if (name === 'disconnected') { this.stop('Tab đã đóng hoặc mất kết nối.'); this.update({ selected: false }); return; }
     if (!this.running || !value || value.sessionId !== this.session) return;
     if (name === 'join-status') {
+      if (value.stage === 'ready' && this.state.reading) return;
       const stages = { 'typing-pin': 'Đang nhập PIN trong Brave.', 'pin-submitted': 'Đã gửi PIN, chờ bước nickname.',
         'typing-nickname': 'Đang nhập nickname trong Brave.', 'nickname-submitted': 'Đã gửi nickname, chờ Kahoot xác nhận vào phòng.', 'ready': 'Đã xác nhận vào phòng. Đang chờ câu hỏi.' };
       if (stages[value.stage]) this.log(stages[value.stage]); return;
@@ -181,12 +199,21 @@ export class AppController extends EventEmitter {
         'join-timeout': 'Hết thời gian chờ vào phòng. Kiểm tra PIN/nickname trong Brave.' };
       this.stop(messages[value.code] ?? 'Chưa hoàn tất nhập PIN/nickname. Kết nối app vẫn còn; kiểm tra tab rồi thử lại.'); return;
     }
+    if (name === 'search-status') {
+      if (value.questionId !== this.state.reading?.questionId) return;
+      const messages = { loading: 'Đang tải Google.', 'no-overview': 'Chưa đọc được AI Overview; đang chờ kết quả rõ.', ambiguous: 'Đã đọc AI Overview nhưng chưa khớp được một đáp án duy nhất.', matched: 'Google đã khớp đáp án.', blocked: 'Google yêu cầu xác minh/đồng ý hoặc không truy cập được.', closed: 'Tab Google đã đóng trước khi có đáp án.' };
+      if (!messages[value.stage]) return;
+      const previous = this.state.lastAttempt?.googleStatus;
+      this.recordAttempt(value.questionId, { googleStatus: value.stage, googleExcerpt: typeof value.excerpt === 'string' ? value.excerpt.slice(0,800) : '' });
+      if (previous !== value.stage) this.log(messages[value.stage]); return;
+    }
     if (name === 'search-evidence' || name === 'choice-target') {
       if (value.questionId !== this.state.reading?.questionId) return;
+      this.recordAttempt(value.questionId, name === 'choice-target' ? { target: { id: value.id, text: value.text } } : { googleStatus: 'matched', googleExcerpt: typeof value.excerpt === 'string' ? value.excerpt.slice(0,800) : '', googleIds: value.ids });
       const texts = name === 'choice-target' ? [`${value.id} → ${value.text}`] : (value.ids ?? []).map((id,i) => `${id} → ${value.texts?.[i] ?? ''}`);
       this.log(`${name === 'choice-target' ? 'Nút chuẩn bị bấm' : value.kind === 'ai-overview' ? 'Google AI Overview trả' : 'Kết quả Google thường trả'}: ${texts.join(' | ').slice(0,1000)}`); return;
     }
-    if (name === 'manual') { this.coordinator.manualAnswer(); this.log('Bạn đã thao tác; nhường câu hiện tại cho bạn.'); return; }
+    if (name === 'manual') { this.interruptAttempt('manual-answer'); this.coordinator.manualAnswer(); this.log('Bạn đã thao tác; nhường câu hiện tại cho bạn.'); return; }
     if (name === 'notice') { this.log('Câu này cần bạn tự trả lời.', true); return; }
     if (name === 'question-time') {
       const transit = Date.now() - value.emittedWallMs;
@@ -194,12 +221,14 @@ export class AppController extends EventEmitter {
       this.coordinator.updateDeadline({ sessionId: this.session, questionId: value.questionId, expiresAt: performance.now() + value.remainingMs - Math.max(0,transit) }); return;
     }
     if (name === 'read-error') {
+      this.interruptAttempt(value.code);
       this.coordinator.stop('inspector-read-error');
       this.update({ reading: null });
       if (this.state.readError !== value.code) this.log(value.code === 'inspector-mismatch' ? 'Inspector và bộ ánh xạ nút chưa khớp; chờ đọc lại, chưa bấm đáp án.' : 'Chưa đọc được DOM qua Inspector. Kiểm tra quyền debugger và tab Kahoot.');
       this.update({ readError: value.code }); return;
     }
     if (name === 'phase') {
+      if (value.phase !== 'question' && (value.phase !== 'waiting' || this.state.lastAttempt?.status === 'solving')) this.interruptAttempt(`phase-${value.phase}`);
       if (['ended', 'removed', 'lost'].includes(value.phase)) this.stop('Trận đã kết thúc hoặc không còn kết nối phòng.');
       else if (value.phase !== 'question') this.coordinator.phaseChanged(value.phase);
       if (value.phase !== 'question') this.update({ reading: null, readError: null });
@@ -224,11 +253,13 @@ export class AppController extends EventEmitter {
       minSelections: value.minSelections, maxSelections: value.maxSelections,
     };
     this.update({ readError: null, reading: { questionId: q.questionId, prompt: q.prompt, options: q.options, source: value.source === 'inspector' ? 'Inspector / CDP' : 'Content DOM', manualReason: value.manualReason ?? null } });
+    if (this.state.lastAttempt?.questionId !== q.questionId) this.update({ lastAttempt: { questionId: q.questionId, prompt: q.prompt, options: q.options, status: 'solving', source: null, googleStatus: null, googleExcerpt: '' } });
     this.log(`Đã đọc câu hỏi (${q.options.length} lựa chọn). ${q.expiresAt == null ? 'Chờ tối đa 15 giây vì chưa đọc được đồng hồ.' : 'Chờ theo đồng hồ Kahoot.'} Đang tìm đáp án.`);
     const epoch = this.epoch;
     try {
       const result = await this.coordinator.begin(q);
       if (epoch !== this.epoch || result.status === 'duplicate' || result.status === 'cancelled') return;
+      this.recordAttempt(q.questionId, { status: result.status, source: result.source ?? this.state.lastAttempt?.source, answer: result.answer ?? this.state.lastAttempt?.answer, reason: result.source === 'random' ? 'deadline-no-valid-answer' : result.reason ?? null });
       if (result.status === 'manual') {
         const reasons = { 'opinion-question': 'Đây là câu khảo sát/ý kiến: bạn tự chọn.',
           'missing-question-text': 'Chưa đọc được phần chữ câu hỏi từ tab Kahoot: bạn tự trả lời câu này.',

@@ -1,8 +1,8 @@
-# Hướng dẫn dùng bản thử nghiệm 0.1.4
+# Hướng dẫn dùng bản thử nghiệm 0.1.5
 
 ## Cài trên Windows
 
-1. Giải nén toàn bộ `Kahoot-Assistant-0.1.4-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
+1. Giải nén toàn bộ `Kahoot-Assistant-0.1.5-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
 2. Mở `Kahoot Assistant.exe`. Không cần cài Node.js để dùng gói Windows.
 3. Mở Brave → `brave://extensions` → Developer mode → **Load unpacked** → chọn thư mục `extension` nằm cạnh exe.
 4. Tải lại tab Kahoot nếu đã mở trước khi cài extension.
@@ -93,4 +93,8 @@ API 0.1.3 dùng streaming theo mẫu nhà cung cấp. 403 vẫn có thể do quy
 
 Chọn **Chỉ Google Search**, **Chỉ API key**, hoặc **Cả hai** trong phần Cấu hình API. Chế độ được lưu khi Lưu cấu hình/Bắt đầu và qua lần mở lại app. Chỉ API thiếu key hoặc lỗi sẽ báo và dừng, không tự chuyển Google; Chỉ Google không gửi câu hỏi tới API kể cả có key. Cả hai giữ fallback Google nếu API tạm ngưng.
 
-Google mở cửa sổ thường riêng, thu nhỏ và không yêu cầu lấy tiêu điểm. Có một tab trống giữ cửa sổ để tái sử dụng; các tab tìm câu hỏi được dọn sau mỗi tác vụ. Dừng dọn các tab do app tạo, không đóng tab Kahoot hoặc tab người dùng thêm. Không dùng ẩn danh. Chưa có bằng chứng trên Brave máy bạn rằng cửa sổ không bao giờ lóe lên; thanh debugger vẫn do Brave hiển thị.
+Google mở tab nền trong đúng cửa sổ Brave chứa Kahoot, không mở cửa sổ mới hoặc about:blank. Dừng chỉ dọn tab app tạo. Thanh debugger vẫn do Brave hiển thị.
+
+## Chẩn đoán lựa chọn 0.1.5
+
+Mục **Lần xử lý gần nhất** còn giữ dữ liệu sau màn kết quả: app đã gửi từ Google/API hay chọn ngẫu nhiên, lựa chọn nào, hoặc vì sao bị hủy. Google có trạng thái đang tải/chưa có AI Overview/chưa khớp/đã khớp/bị chặn; đoạn AI hiển thị chỉ là bằng chứng đã đọc, không bảo đảm đúng. Nếu Google không trả kịp hạn phòng, app vẫn dùng dự phòng đã chốt. Cửa sổ blank còn sót từ 0.1.4 cần tự đóng; 0.1.5 không tạo thêm.
