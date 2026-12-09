@@ -145,3 +145,10 @@ test('0.1.5: failed target confirmation is retained without claiming an answer w
  select(bridge);await controller.start({answerMode:'google'},player);await controller.onEvent(wire(controller,'failed-target'));
  assert.equal(controller.state.lastAttempt.status,'failed');assert.equal(controller.state.lastAttempt.submitError,'choice-target-mismatch');controller.stop();
 });
+test('0.1.6: shipped app refuses mixed extension versions before starting a run',async()=>{
+ const bridge=new FakeBridge(),controller=new AppController(bridge,{extensionVersion:'0.1.6'});
+ select(bridge);await assert.rejects(controller.start({answerMode:'google'},player),/chưa đồng bộ/);
+ assert.equal(controller.running,false);
+ bridge.emit('event',{name:'selected',value:{protocol:2,phase:'lobby',tabId:7,version:'0.1.6'}});
+ await controller.start({answerMode:'google'},player);assert.equal(controller.running,true);controller.stop();
+});

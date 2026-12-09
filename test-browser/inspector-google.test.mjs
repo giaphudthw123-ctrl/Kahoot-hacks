@@ -82,14 +82,15 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
   await page.waitForFunction(()=>window.__contentHandlers.length===1);
   let googleBlocks=[{kind:'ai-overview',text:'Đáp án đúng là A. Does, listen.'}];
   const searchTabs=[];
+  let googleReaderVersion='0.1.2', firstRead=true, googleInjections=0;
   const chrome = {
     runtime:{id:extensionId,getManifest:()=>({version:'0.1.2'}),onMessage:event()},
     storage:{ local:{get:async()=>storage,set:async value=>Object.assign(storage,value)},session:{get:async()=>({}),set:async()=>{}} },
-    scripting:{executeScript:async()=>{}},
+    scripting:{executeScript:async data=>{if(data.files.includes('google.js'))googleInjections++;}},
     windows:{create:async()=>{throw new Error('must not create a window');}},
-    tabs:{ query:async()=>[{id:7,url:'https://kahoot.it/join',title:'Kahoot'}],get:async()=>({id:7,windowId:9,url:'https://kahoot.it/join',title:'Kahoot'}),
+    tabs:{ query:async()=>[{id:7,url:'https://kahoot.it/join',title:'Kahoot'}],get:async id=>({id,windowId:9,url:id===8?'https://www.google.com/search?q=fixture':'https://kahoot.it/join',title:'Fixture'}),
       create:async data=>{searchTabs.push(data);return {id:8};},
-      sendMessage:(_id,message)=>_id===8 ? Promise.resolve({blocked:false,blocks:googleBlocks}) : page.evaluate(({message,extensionId})=>new Promise(resolve=>window.__contentHandlers[0](message,{id:extensionId},resolve)),{message,extensionId}),
+      sendMessage:(_id,message)=>_id===8 ? (firstRead ? (firstRead=false,Promise.reject(new Error('Receiving end does not exist'))) : Promise.resolve({blocked:false,blocks:googleBlocks,readerVersion:googleReaderVersion})) : page.evaluate(({message,extensionId})=>new Promise(resolve=>window.__contentHandlers[0](message,{id:extensionId},resolve)),{message,extensionId}),
       remove:async()=>{},onRemoved:ignoreEvent(),onUpdated:ignoreEvent() },
     debugger:{attach:async()=>{},detach:async()=>{},sendCommand:(_source,method,params)=>cdp.send(method,params),onDetach:ignoreEvent()},
     alarms:{create:async()=>{},onAlarm:ignoreEvent()},
@@ -157,6 +158,37 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
   const negativeAnswer=await bridge.request('search',negative);assert.deepEqual(negativeAnswer,{ids:['B']});
   await bridge.request('submit',{sessionId:'nickname-only',questionId:negative.questionId,transactionId:'negative-B',answer:negativeAnswer});
   assert.equal(await page.evaluate(()=>window.negativeSelection),1);
-  assert.equal(searchTabs.length,2);for(const tab of searchTabs){assert.equal(tab.windowId,9);assert.equal(tab.openerTabId,7);assert.equal(tab.active,false);assert.notEqual(tab.url,'about:blank');}
+  const googleDocument=await browser.newPage();
+  const readerSource=await fs.readFile('extension/google-reader.mjs','utf8');
+  for(const item of [
+    {prompt:'14. Look! The dog _____ after the cat!',choices:['A. run','B. runs','C. is running','D. running'],answer:'✅ Đáp án đúng là: C. is running',id:'C',index:2},
+    {prompt:'16. She _____ not _____ her room at the moment.',choices:['A. clean','B. cleans','C. is cleaning','D. is, cleaning'],answer:'✅ D. is, cleaning',id:'D',index:3},
+  ]) {
+    await googleDocument.setContent('<section data-mcpr><h2>Thông tin tổng quan do AI tạo</h2><p id="ai-answer"></p><h3>Giải thích:</h3><p>Hành động đang diễn ra ở thời điểm nói.</p></section>');
+    await googleDocument.evaluate(({answer,source})=>{
+      document.querySelector('#ai-answer').textContent=answer;
+      return import(`data:text/javascript;base64,${btoa(unescape(encodeURIComponent(source)))}`).then(reader=>{window.aiReader=reader;});
+    },{answer:item.answer,source:readerSource});
+    googleBlocks=(await googleDocument.evaluate(()=>window.aiReader.readSearchPage())).blocks;
+    const nextSnapshot=new Promise(resolve=>bridge.on('event',e=>{if(e.name==='snapshot'&&e.value.prompt===item.prompt)resolve(e.value);}));
+    await page.evaluate(item=>{
+      document.querySelectorAll('[data-functional-selector="answer-sent-feedback"]').forEach(n=>n.remove());window.setQuestion('single',15);
+      document.querySelector('[data-functional-selector="block-title"]').textContent=item.prompt;
+      const answers=document.querySelector('#answers');answers.innerHTML='';
+      item.choices.forEach((text,index)=>{
+        const button=document.createElement('button');button.dataset.functionalSelector=`answer-${index}`;button.textContent=text;
+        button.onclick=e=>{if(!e.isTrusted)return;window.regressionChoice=index;const feedback=document.createElement('p');feedback.dataset.functionalSelector='answer-sent-feedback';feedback.textContent='Answer sent';document.body.append(feedback);};answers.append(button);
+      });
+    },item);
+    const currentQuestion=await nextSnapshot;
+    const googleAnswer=await bridge.request('search',currentQuestion);assert.deepEqual(googleAnswer,{ids:[item.id]});
+    await bridge.request('submit',{sessionId:'nickname-only',questionId:currentQuestion.questionId,transactionId:`regression-${item.id}`,answer:googleAnswer});
+    assert.equal(await page.evaluate(()=>window.regressionChoice),item.index);
+  }
+  await googleDocument.close();
+  assert.equal(googleInjections,1,'missing receiver triggers one Google script injection');
+  googleReaderVersion='0.1.0';
+  await assert.rejects(bridge.request('search',negative),/google-reader-outdated/);
+  assert.equal(searchTabs.length,5);for(const tab of searchTabs){assert.equal(tab.windowId,9);assert.equal(tab.openerTabId,7);assert.equal(tab.active,false);assert.notEqual(tab.url,'about:blank');}
   await bridge.request('stop');
 });

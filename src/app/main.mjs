@@ -69,7 +69,7 @@ async function boot() {
   saved.pairingCode = bridge.code;
   if (availableEncryption()) await persist();
   await bridge.listen();
-  controller = new AppController(bridge);
+  controller = new AppController(bridge, { extensionVersion: app.getVersion() });
   controller.configureApi(saved);
   controller.on('api-blocked', code => {
     saved.apiBlocked = code;

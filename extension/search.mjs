@@ -2,26 +2,45 @@ const normalize = value => value.normalize('NFKC').toLocaleLowerCase('vi').repla
 const optionText = value => value.replace(/^\s*[A-T]\s*[.):：]\s*/u, '');
 const answerCue = /(?:đáp án(?: đúng)?(?: là)?|câu trả lời(?: đúng)?(?: là)?|(?:the )?(?:correct )?answer(?: is)?)\s*[:：–—-]?\s*(.{1,250})/iu;
 
+function leadingOption(question, value, preferredId = null) {
+  const normalized = normalize(value);
+  const matches = question.options.map(option => ({ id: option.id, text: normalize(optionText(option.text)) }))
+    .filter(option => option.text && (normalized === option.text || normalized.startsWith(`${option.text} `)))
+    .sort((a,b) => b.text.length - a.text.length);
+  if (!matches.length) return null;
+  // An alternative answer is still ambiguous. A nested phrase inside one complete
+  // answer ("running" in "is running") is not a second answer.
+  const remainder = ` ${normalized.slice(matches[0].text.length).trim()} `;
+  if (/(?: or | and | hoặc | hay | và )/iu.test(remainder)) {
+    const mentioned = question.options.filter(option => ` ${normalized} `.includes(` ${normalize(optionText(option.text))} `));
+    if (mentioned.length > 1) return null;
+  }
+  if (preferredId && matches.some(option => option.id === preferredId && option.text.length === matches[0].text.length)) return preferredId;
+  if (matches[1] && matches[0].text.length === matches[1].text.length) return null;
+  return matches[0].id;
+}
+
 function overviewAnswer(question, value) {
   const cue = answerCue.exec(value);
-  const clause = (cue ? cue[1] : value.replace(/^(?:AI Overview|Thông tin tổng quan do AI tạo|Tổng quan do AI tạo)\s*/iu, '')).trim();
+  const headerless = value.trim().replace(/^[^\p{L}\p{N}]+/u, '').replace(/^(?:AI Overview|Thông tin tổng quan do AI tạo|Tổng quan do AI tạo)\s*/iu, '');
+  const clause = (cue ? cue[1] : headerless.split('\n').find(line => line.trim()) ?? '').trim().replace(/^[^\p{L}\p{N}]+/u, '');
   if (/\b(?:maybe|perhaps|possibly)\b|có thể|chưa rõ/iu.test(clause)) return null;
   // An explicit label is authoritative only within an answer statement, never a list of options.
-  const label = cue && /^\(?([A-T])\)?(?:[.):：]|\s|$)/u.exec(clause);
+  const label = /^\(?([A-T])\)?(?:[.):：]|\s|$)/iu.exec(clause);
   if (label) {
-    const option = question.options.find(o => o.id === label[1]);
+    const option = question.options.find(o => o.id === label[1].toUpperCase());
     if (!option) return null;
     const rest = clause.slice(label[0].length).trim();
     if (!rest) return option.id;
-    const normalized = ` ${normalize(rest)} `;
-    const matches = question.options.filter(o => normalized.includes(` ${normalize(optionText(o.text))} `));
-    return matches.length === 1 && matches[0].id === option.id ? option.id : null;
+    if (/(?:^|\s)[A-T][.):：]\s+/u.test(rest)) return null; // A list of options is not one selected answer.
+    return leadingOption(question, rest, option.id) === option.id ? option.id : null;
   }
   // Without a label, accept the uniquely matching option text in an explicit answer,
   // or an exact first answer sentence. Explanations can mention rejected alternatives.
   const candidate = cue ? clause.split(/[\n;]/u)[0] : clause.split(/[\n.!?]/u)[0];
   const normalized = normalize(candidate);
   if (/\b(?:maybe|perhaps|possibly)\b|có thể|chưa rõ/iu.test(candidate)) return null;
+  if (cue) return leadingOption(question, candidate);
   const found = question.options.filter(o => {
     const option = normalize(optionText(o.text));
     return option && (cue ? ` ${normalized} `.includes(` ${option} `) : normalized === option);

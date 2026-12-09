@@ -1,3 +1,13 @@
+# Kiểm chứng bổ sung 0.1.6
+
+75/75 unit/integration tests đạt. Đã chạy cùng input screenshot qua source 0.1.5 và code sửa: q14 before=null/after=C; q16 before=null/after=D. Regression bao gồm substring, nhãn trực tiếp có emoji, normalized options trùng, mâu thuẫn/list/unknown, mixed app/extension và script Kahoot cũ.
+
+Browser test dùng DOM AI Overview fixture thật để đọc text, đưa qua worker và bridge thật, rồi trusted CDP bấm C/D trên DOM Kahoot fixture. Có kiểm tra receiver Google thiếu yêu cầu inject, reader khác version bị từ chối. Runtime message/tabs API và trang Google/Kahoot vẫn là fixture; không đồng nhất với live Brave của người dùng.
+
+Windows/native/packaged phải đối chiếu run 0.1.6; các báo cáo trước bên dưới là lịch sử. Root matcher đã được tái hiện, chưa tuyên bố mọi DOM Google live đã được đọc đúng.
+
+---
+
 # Kiểm chứng bổ sung 0.1.5
 
 69/70 unit/integration tests đạt; API tab mock xác nhận windowId của Kahoot, openerTabId, active:false, không windows.create/about:blank, race hủy dọn đúng tab. Controller giữ lastAttempt sau result/Stop và ghi rõ Google ambiguity/kết nối gián đoạn.

@@ -6,6 +6,8 @@ import path from 'node:path';
 import { _electron as electron } from 'playwright';
 import { WebSocket } from 'ws';
 
+const testAppVersion = JSON.parse(await fs.readFile('package.json','utf8')).version;
+
 // Runs the real Electron process, UI, IPC, vault and bridge on Windows.
 // The extension peer and API response are controlled fixtures, not live services.
 test('Windows desktop: unsaved API form, encrypted persistence, answers, reconnect, quota and app restart',
@@ -162,7 +164,7 @@ async function until(fn) {
 
 class ControlledExtensionPeer {
   starts = []; submissions = []; token = null; timers = new Map();
-  status() { return { selected: true, protocol: 2, phase: 'lobby', title: 'Controlled Windows test room', tabId: 7, version: '0.1.1' }; }
+  status() { return { selected: true, protocol: 2, phase: 'lobby', title: 'Controlled Windows test room', tabId: 7, version: testAppVersion }; }
   connect(auth) {
     const ws = new WebSocket('ws://127.0.0.1:43127/bridge', { origin: `chrome-extension://${'a'.repeat(32)}` });
     this.ws = ws;

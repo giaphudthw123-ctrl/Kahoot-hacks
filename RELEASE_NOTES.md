@@ -1,15 +1,17 @@
-# Kahoot Assistant 0.1.5 — bản thử nghiệm
+# Kahoot Assistant 0.1.6 — sửa nhận đáp án Google AI Overview
 
-- Bỏ cửa sổ Google riêng và tab neo about:blank của 0.1.4. Google mở tab nền trong **đúng cửa sổ chứa Kahoot**, active:false; không gọi tạo cửa sổ hoặc lệnh focus.
-- Thêm **Lần xử lý gần nhất**, giữ câu/nguồn/đáp án/lý do gián đoạn hoặc ngẫu nhiên sau màn kết quả. Hiển thị trạng thái Google và đoạn AI đọc được, không coi mở tab là đã có đáp án.
-- Giữ ba chế độ Google/API/Cả hai, API-only lỗi thì dừng, đồng hồ phòng và fallback 15 giây khi chưa có đồng hồ.
+Đã tái hiện hai lỗi đúng dữ liệu người dùng gửi: bản cũ trả unknown cho “C. is running” khi có lựa chọn “running”, và không nhận “✅ D. is, cleaning” khi thiếu dòng “Đáp án đúng là…”. Bản sửa nhận C/D tương ứng và trả đáp án ngay khi khớp.
 
-## Cập nhật
+- Ưu tiên cụm trả lời hoàn chỉnh dài nhất; nhãn rõ ràng phân biệt được các lựa chọn trùng chữ sau normalize. Vẫn từ chối nhãn/text mâu thuẫn hoặc nhiều đáp án.
+- Kiểm tra app/extension/content script cùng phiên bản, yêu cầu reload khi cần. Google reader có version và được yêu cầu inject nếu receiver chưa sẵn sàng.
+- Giữ Google ở tab nền cùng cửa sổ Kahoot, ba nguồn đáp án, LastAttempt và deadline hiện tại.
 
-Tải `Kahoot-Assistant-0.1.5-Windows-x64.zip`, giải nén toàn bộ. Thoát app cũ từ menu khay; cập nhật **cả app và extension**, tải lại Kahoot. App/popup phải hiện 0.1.5. Đóng thủ công cửa sổ about:blank cũ nếu còn; bản mới không tự đóng cửa sổ từ phiên cũ vì không còn theo dõi quyền sở hữu của nó.
+## Cập nhật bắt buộc
 
-## Kiểm chứng
+Tải `Kahoot-Assistant-0.1.6-Windows-x64.zip`, giải nén toàn bộ. Thoát app cũ từ menu khay, nạp **extension đi kèm 0.1.6**, mở exe mới và **tải lại tab Kahoot**. App/popup cần cùng 0.1.6. Không đồng bộ phiên bản sẽ báo lỗi trước khi chơi.
 
-70 unit/integration tests và các kịch bản UI/DOM/CDP đã đạt. Test fixture chạy đúng câu 8 trong ảnh: Google fixture trả B → trusted CDP bấm B. Quy trình Windows bắt buộc qua CDP, UI native và chính exe đóng gói trước phát hành.
+## Bằng chứng và giới hạn
 
-Chưa xác minh trên Brave/Kahoot/Google thật. Sửa tab trống không bảo đảm Google trả đúng/kịp, và chưa xác định được nguyên nhân duy nhất của lần chọn sai từ screenshot. Khi không có đáp án hợp lệ trước hạn, app vẫn chọn ngẫu nhiên theo spec và ghi rõ nguồn. Xem BUGSPEC-0.1.5.md.
+75 unit/integration tests đạt. Browser fixture chạy reader → worker/bridge → trusted CDP bấm đúng C/D cho câu 14/16. Workflow Windows bắt buộc qua DOM/CDP, UI native và exe đóng gói trước release.
+
+Đây là lỗi matcher xác định được từ input trong ảnh, chưa phải xác nhận toàn bộ Google/Kahoot live. AI Overview có thể đổi DOM hoặc không có đáp án; app vẫn giữ thông báo/diagnostic và chính sách dự phòng. Xem BUGSPEC-0.1.6.md, VERIFICATION.md.

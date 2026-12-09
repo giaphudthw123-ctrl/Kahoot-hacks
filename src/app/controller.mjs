@@ -4,11 +4,11 @@ import { Coordinator } from '../core/coordinator.mjs';
 import { createApiProvider } from '../providers/api.mjs';
 
 export class AppController extends EventEmitter {
-  constructor(bridge, { apiFactory = createApiProvider } = {}) {
+  constructor(bridge, { apiFactory = createApiProvider, extensionVersion = null } = {}) {
     super(); this.bridge = bridge; this.running = false; this.session = null; this.epoch = 0;
     this.stopping = Promise.resolve();
     this.connectionGeneration = 0; this.selectionRevision = 0; this.wantRunning = false; this.resumePlayer = null;
-    this.apiFactory = apiFactory; this.apiBlocked = null;
+    this.apiFactory = apiFactory; this.apiBlocked = null; this.extensionVersion = extensionVersion;
     this.state = { connected: Boolean(bridge.connected), selected: false, selection: null, running: false, reconnecting: false, message: 'Chưa kết nối extension.', logs: [] };
     bridge.on('connected', () => {
       if (this.running) this.pauseConnection();
@@ -98,6 +98,7 @@ export class AppController extends EventEmitter {
     }
     if (!this.state.selected) throw new Error('Chưa nhận được tab Kahoot. Mở tab kahoot.it rồi bấm Kết nối tab này trong extension.');
     if (this.state.selection?.protocol !== 2) throw new Error('Extension đang dùng bản cũ. Cập nhật extension đi kèm app, tải lại tab Kahoot rồi kết nối lại.');
+    if (this.extensionVersion && this.state.selection?.version !== this.extensionVersion) throw new Error(`App ${this.extensionVersion} và extension ${this.state.selection?.version || 'không rõ'} chưa đồng bộ. Nạp extension đi kèm app và tải lại tab Kahoot.`);
     const inRoom = ['lobby', 'question', 'waiting', 'intro'].includes(this.state.selection?.phase);
     if (!inRoom && ((this.state.selection?.joinField !== 'nickname' && (typeof pin !== 'string' || !/^\d{4,12}$/.test(pin))) || typeof nickname !== 'string' ||
         !nickname.trim() || nickname.length > 50)) throw new Error('Nhập PIN và nickname để tham gia phòng.');
@@ -201,10 +202,10 @@ export class AppController extends EventEmitter {
     }
     if (name === 'search-status') {
       if (value.questionId !== this.state.reading?.questionId) return;
-      const messages = { loading: 'Đang tải Google.', 'no-overview': 'Chưa đọc được AI Overview; đang chờ kết quả rõ.', ambiguous: 'Đã đọc AI Overview nhưng chưa khớp được một đáp án duy nhất.', matched: 'Google đã khớp đáp án.', blocked: 'Google yêu cầu xác minh/đồng ý hoặc không truy cập được.', closed: 'Tab Google đã đóng trước khi có đáp án.' };
+      const messages = { loading: 'Đang tải Google.', 'no-overview': 'Chưa đọc được AI Overview; đang chờ kết quả rõ.', ambiguous: 'Đã đọc AI Overview nhưng chưa khớp được một đáp án duy nhất.', matched: 'Google đã khớp đáp án.', blocked: 'Google yêu cầu xác minh/đồng ý hoặc không truy cập được.', closed: 'Tab Google đã đóng trước khi có đáp án.', 'reader-unavailable': 'Bộ đọc Google chưa đồng bộ với extension; cập nhật extension rồi thử lại.' };
       if (!messages[value.stage]) return;
       const previous = this.state.lastAttempt?.googleStatus;
-      this.recordAttempt(value.questionId, { googleStatus: value.stage, googleExcerpt: typeof value.excerpt === 'string' ? value.excerpt.slice(0,800) : '' });
+      this.recordAttempt(value.questionId, { googleStatus: value.stage, googleExcerpt: typeof value.excerpt === 'string' ? value.excerpt.slice(0,800) : '', googleReaderVersion: typeof value.readerVersion === 'string' ? value.readerVersion.slice(0,30) : null });
       if (previous !== value.stage) this.log(messages[value.stage]); return;
     }
     if (name === 'search-evidence' || name === 'choice-target') {

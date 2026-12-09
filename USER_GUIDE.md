@@ -1,8 +1,8 @@
-# Hướng dẫn dùng bản thử nghiệm 0.1.5
+# Hướng dẫn dùng bản thử nghiệm 0.1.6
 
 ## Cài trên Windows
 
-1. Giải nén toàn bộ `Kahoot-Assistant-0.1.5-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
+1. Giải nén toàn bộ `Kahoot-Assistant-0.1.6-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
 2. Mở `Kahoot Assistant.exe`. Không cần cài Node.js để dùng gói Windows.
 3. Mở Brave → `brave://extensions` → Developer mode → **Load unpacked** → chọn thư mục `extension` nằm cạnh exe.
 4. Tải lại tab Kahoot nếu đã mở trước khi cài extension.
@@ -98,3 +98,9 @@ Google mở tab nền trong đúng cửa sổ Brave chứa Kahoot, không mở c
 ## Chẩn đoán lựa chọn 0.1.5
 
 Mục **Lần xử lý gần nhất** còn giữ dữ liệu sau màn kết quả: app đã gửi từ Google/API hay chọn ngẫu nhiên, lựa chọn nào, hoặc vì sao bị hủy. Google có trạng thái đang tải/chưa có AI Overview/chưa khớp/đã khớp/bị chặn; đoạn AI hiển thị chỉ là bằng chứng đã đọc, không bảo đảm đúng. Nếu Google không trả kịp hạn phòng, app vẫn dùng dự phòng đã chốt. Cửa sổ blank còn sót từ 0.1.4 cần tự đóng; 0.1.5 không tạo thêm.
+
+## Cập nhật bộ đọc 0.1.6
+
+App và extension phải cùng 0.1.6; sau khi nạp extension mới phải reload Kahoot. App sẽ báo lỗi nếu khác phiên bản, không tự dùng bộ đọc cũ. Khi bộ đọc Google đã trả response, LastAttempt hiển thị thêm phiên bản bộ đọc và trạng thái đã/chưa khớp.
+
+Bản này sửa cụm đáp án chứa nhau (is running/running) và dòng nhãn trực tiếp như “✅ D. is, cleaning”. Không cần có câu “Đáp án đúng là”. Nếu Google trả nhãn/nội dung mâu thuẫn hoặc chưa đủ rõ thì vẫn chưa chọn từ Google.

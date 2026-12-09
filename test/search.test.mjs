@@ -58,3 +58,22 @@ test('0.1.3 regression: Google AI A must beat an unrelated direct snippet D', ()
 test('0.1.3 regression: an isolated direct snippet D cannot answer the music question before AI loads', () => {
   assert.equal(matchEvidence(musicQuestion(),[{kind:'direct',text:'Are, listening'}]),null);
 });
+
+test('0.1.6 regression: explicit C is running must not be rejected because D running is a substring',()=>{
+ const q=question({prompt:'14. Look! The dog _____ after the cat!',options:[{id:'A',text:'A. run'},{id:'B',text:'B. runs'},{id:'C',text:'C. is running'},{id:'D',text:'D. running'}]});
+ const overview='Thông tin tổng quan do AI tạo\n✅ Đáp án đúng là: C. is running\nGiải thích: Look! diễn tả hành động hiện tại.';
+ assert.deepEqual(matchEvidence(q,[{kind:'ai-overview',text:overview}]),{ids:['C']});
+});
+test('0.1.6: nested option text uses longest complete leading answer, without ignoring conflicts',()=>{
+ const q=question({options:[{id:'A',text:'run'},{id:'B',text:'runs'},{id:'C',text:'is running'},{id:'D',text:'running'}]});
+ for(const text of ['Đáp án đúng là C. is running','Đáp án đúng là is running','Đáp án đúng là D. running']){
+  assert.deepEqual(matchEvidence(q,[{kind:'ai-overview',text}]),{ids:[text.includes('D.')?'D':'C']});
+ }
+ for(const text of ['Đáp án đúng là D. is running','Đáp án đúng là C. is running hoặc D. running','Đáp án đúng là có thể C. is running'])assert.equal(matchEvidence(q,[{kind:'ai-overview',text}]),null);
+});
+test('0.1.6 regression: bare emoji D label disambiguates is, cleaning from is cleaning',()=>{
+ const q=question({prompt:'16. She _____ not _____ her room at the moment.',options:[{id:'A',text:'A. clean'},{id:'B',text:'B. cleans'},{id:'C',text:'C. is cleaning'},{id:'D',text:'D. is, cleaning'}]});
+ for(const text of ['Thông tin tổng quan do AI tạo\n✅ D. is, cleaning\nGiải thích: at the moment.', '✅ Đáp án đúng là: D. is, cleaning', '✅ d. is, cleaning'])assert.deepEqual(matchEvidence(q,[{kind:'ai-overview',text}]),{ids:['D']});
+ assert.equal(matchEvidence(q,[{kind:'ai-overview',text:'Đáp án đúng là is cleaning'}]),null,'unlabeled identical normalized options remain ambiguous');
+ assert.equal(matchEvidence(q,[{kind:'ai-overview',text:'✅ B. is, cleaning'}]),null,'wrong label/content must not be accepted');
+});

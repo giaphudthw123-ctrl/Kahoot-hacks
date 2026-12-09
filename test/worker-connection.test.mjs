@@ -26,7 +26,7 @@ function fakeChrome({ local = {}, contentReady = true } = {}) {
       get: async id => ({ id, url: 'https://kahoot.it/instructions', title: 'Đã vào!' }),
       sendMessage: async (_id, message) => {
         if (!state.contentReady) throw new Error('Receiving end does not exist');
-        if (message.type === 'inspect') return { ok: true, value: { phase: state.phase } };
+        if (message.type === 'inspect') return { ok: true, value: { phase: state.phase, contentVersion: state.contentVersion ?? '0.1.1' } };
         if (message.type === 'activate') starts.push(message.sessionId);
         return { ok: true, value: null };
       },
@@ -114,4 +114,12 @@ test('0.1.4: API-only worker refuses search RPC without touching browser windows
  await bridge.request('start',{sessionId:'api-only',pin:'',nickname:'',answerMode:'api'});
  await assert.rejects(bridge.request('search',{sessionId:'api-only',questionId:'q',prompt:'Test?',options:[]}),/google-disabled/);
  assert.equal(worker.status().running,true);
+});
+test('0.1.6: stale injected Kahoot script is rejected with reload guidance', {timeout:10000},async t=>{
+ const bridge=await new Bridge({port:0}).listen();t.after(()=>bridge.close());
+ const mock=fakeChrome();mock.state.contentVersion='0.1.0';
+ const worker=startWorker(mock.chrome,ExtensionSocket,{bridgeUrl:`ws://127.0.0.1:${bridge.port}/bridge`});t.after(()=>worker.dispose());
+ await new Promise(resolve=>setTimeout(resolve,20));await mock.send('pair',{code:bridge.code});
+ const selected=await mock.send('select',{tabId:7});assert.equal(selected.ok,false);assert.match(selected.message,/Tải lại tab/);
+ assert.equal(worker.status().selected,false);assert.ok(mock.state.injected>0);
 });

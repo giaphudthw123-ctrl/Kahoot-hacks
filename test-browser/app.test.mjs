@@ -48,10 +48,10 @@ test('Electron UI: preload, state, config validation, code rotation and hide-on-
   ws = new WebSocket('ws://127.0.0.1:43127/bridge', { origin: `chrome-extension://${'a'.repeat(32)}` });
   ws.on('message', raw => {
     const message = JSON.parse(raw.toString());
-    if (message.type === 'authenticated') ws.send(JSON.stringify({ type: 'event', name: 'selected', value: { selected: true, protocol: 2, phase: 'lobby', title: 'Đã vào!', tabId: 7, version: '0.1.1' } }));
+    if (message.type === 'authenticated') ws.send(JSON.stringify({ type: 'event', name: 'selected', value: { selected: true, protocol: 2, phase: 'lobby', title: 'Đã vào!', tabId: 7, version: state.value.appVersion } }));
     if (message.type === 'request' && message.method === 'start') sessionId = message.params.sessionId;
     if (message.type === 'request') ws.send(JSON.stringify({ type: 'response', id: message.id, ok: true,
-      value: message.method === 'status' ? { selected: true, protocol: 2, phase: 'lobby', title: 'Đã vào!', tabId: 7, version: '0.1.1' } : { started: true } }));
+      value: message.method === 'status' ? { selected: true, protocol: 2, phase: 'lobby', title: 'Đã vào!', tabId: 7, version: state.value.appVersion } : { started: true } }));
   });
   await new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
   ws.send(JSON.stringify({ type: 'auth', code }));

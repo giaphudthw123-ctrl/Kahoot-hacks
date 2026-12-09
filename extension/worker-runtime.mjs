@@ -26,11 +26,11 @@ function scheduleReconnect() {
 async function inspectTab(tabId) {
   try {
     const response = await chrome.tabs.sendMessage(tabId, { type: 'inspect' });
-    if (response?.ok) return response.value;
+    if (response?.ok && response.value?.contentVersion === chrome.runtime.getManifest().version) return response.value;
   } catch { /* A tab opened before installing/updating may not yet have the content script. */ }
   await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
   for (let i = 0; i < 10; i++) {
-    try { const response = await chrome.tabs.sendMessage(tabId, { type: 'inspect' }); if (response?.ok) return response.value; } catch {}
+    try { const response = await chrome.tabs.sendMessage(tabId, { type: 'inspect' }); if (response?.ok && response.value?.contentVersion === chrome.runtime.getManifest().version) return response.value; } catch {}
     await pause(50);
   }
   throw new Error('reload-tab');
@@ -199,22 +199,25 @@ async function search(q, signal) {
   try {
     ensure(signal, sid);
     const deadline = Date.now() + 120000;
-    let previousStage = '', lastExcerpt = '', lastReport = 0;
+    let previousStage = '', lastExcerpt = '', lastReport = 0, readerVersion = null, injected = false;
     const report = (stage, blocks = []) => {
       const excerpt = (blocks.find(b => b.kind === 'ai-overview')?.text ?? '').slice(0,800);
       if (stage === previousStage && (excerpt === lastExcerpt || Date.now() - lastReport < 1000)) return;
       previousStage = stage; lastExcerpt = excerpt; lastReport = Date.now();
-      event('search-status', { sessionId: sid, questionId: q.questionId, stage, excerpt });
+      event('search-status', { sessionId: sid, questionId: q.questionId, stage, excerpt, readerVersion });
     };
     report('loading');
     while (Date.now() < deadline) {
       ensure(signal, sid);
       try {
         const data = await chrome.tabs.sendMessage(tab.id, { type: 'read-search' });
+        ensure(signal,sid);
+        readerVersion = data?.readerVersion ?? null;
+        if (data && readerVersion !== chrome.runtime.getManifest().version) { report('reader-unavailable'); throw new Error('google-reader-outdated'); }
         if (data?.blocked) { report('blocked'); return null; }
         if (Array.isArray(data?.blocks)) {
           const answer = matchEvidence(q, data.blocks);
-          report(answer ? 'matched' : data.blocks.some(b => b.kind === 'ai-overview') ? 'ambiguous' : data.blocks.length ? 'no-overview' : 'loading', data.blocks);
+          report(answer ? 'matched' : data.blocks.some(b => b.kind === 'ai-overview') ? 'ambiguous' : 'no-overview', data.blocks);
           if (answer) {
             event('search-evidence', { sessionId: sid, questionId: q.questionId,
               kind: data.blocks.some(b => b.kind === 'ai-overview') ? 'ai-overview' : 'search-result',
@@ -223,11 +226,17 @@ async function search(q, signal) {
             return answer;
           }
         }
-      } catch {
+      } catch (error) {
+        if (error.message === 'google-reader-outdated') throw error;
+        ensure(signal,sid);
         const current = await chrome.tabs.get(tab.id).catch(() => null);
         if (!current) { report('closed'); return null; }
         const url = new URL(current.url || 'https://www.google.com');
         if (url.hostname !== 'www.google.com' || url.pathname.startsWith('/sorry')) { report('blocked'); return null; }
+        if (!injected) {
+          injected = true;
+          await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['google.js'] }).catch(() => {});
+        }
       }
       await pause(200, signal);
     }

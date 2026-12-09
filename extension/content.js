@@ -70,7 +70,7 @@
       }
       if (message.type === 'inspect') {
         const p = readPage();
-        respond({ ok: true, value: { phase: p.phase, joinField: p.joinField, readable: Boolean(p.prompt), choices: p.options?.length ?? 0, kind: p.kind } }); return;
+        respond({ ok: true, value: { contentVersion: version, phase: p.phase, joinField: p.joinField, readable: Boolean(p.prompt), choices: p.options?.length ?? 0, kind: p.kind } }); return;
       }
       if (message.type === 'retry-inspector') {
         if (message.sessionId === sessionId && current?.fingerprint === message.fingerprint && !current.submitted && !current.claimed && !manual) current.retry = true;
