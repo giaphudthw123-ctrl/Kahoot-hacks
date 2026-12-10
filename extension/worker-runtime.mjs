@@ -174,7 +174,7 @@ async function start(params, signal) {
   if (!inRoom && ((initial.joinField !== 'nickname' && !/^\d{4,12}$/.test(params.pin)) || !params.nickname.trim())) throw new Error('invalid-player');
   selectedInfo = { title: tab.title ?? 'Kahoot', phase: initial.phase, joinField: initial.joinField };
   answerMode = ['google','api','both'].includes(params.answerMode) ? params.answerMode : 'both';
-  searchWindow = answerMode === 'api' ? null : new SearchTabs(chrome, selectedTab);
+  searchWindow = answerMode === 'api' ? null : new SearchTabs(chrome, selectedTab, () => event('notice', { sessionId: params.sessionId, code: 'history-cleanup-failed' }));
   runAbort = new AbortController();
   const sid = params.sessionId; sessionId = sid; running = true;
   try {

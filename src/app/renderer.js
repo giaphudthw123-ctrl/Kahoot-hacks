@@ -1,8 +1,10 @@
+import { normalizeHotkey, hotkeyLabel, matchesHotkey } from './hotkey.mjs';
 const $ = id => document.getElementById(id);
-let latest, busy = false;
+let latest, busy = false, editingHotkey = null;
 const currentConfig = () => ({ endpoint: $('endpoint').value, model: $('model').value, apiKey: $('key').value, answerMode: $('answer-mode').value });
 function render(state) {
   latest = state;
+  $('hotkey-label').textContent = hotkeyLabel(state.hotkey);
   $('app-version').textContent = `v${state.appVersion}`;
   $('pair-code').textContent = state.pairingCode;
   $('pair-expiry').textContent = state.pairingPersistent ? 'Mã cố định · giữ cả khi mở lại app · chỉ đổi khi bạn bấm Đổi mã' : 'Mã không hết hạn trong phiên này; kho bí mật OS chưa sẵn sàng để lưu qua lần mở lại.';
@@ -16,7 +18,6 @@ function render(state) {
   const mode = state.config.answerMode ?? 'both';
   if (!$('answer-mode').dataset.dirty) $('answer-mode').value = mode;
   $('answer-mode').disabled = state.running || state.reconnecting || busy;
-  $('hms-preset').disabled = state.running || state.reconnecting || busy;
   $('mode-detail').textContent = $('answer-mode').value === 'api' ? 'Chỉ gọi API. Thiếu key hoặc API lỗi: báo và dừng, không mở Google.' : $('answer-mode').value === 'google' ? 'Chỉ tìm Google; không gửi câu hỏi lên API.' : 'Hai nguồn chạy đồng thời; thiếu key hoặc API tạm ngưng thì dùng Google.';
   const parallel = mode === 'both' && state.config.hasKey && !state.apiBlocked;
   $('connection-api').textContent = mode === 'api' ? 'Đáp án: Chỉ API' : parallel ? 'Đáp án: API + Google' : 'Đáp án: Google';
@@ -44,15 +45,14 @@ function render(state) {
   $('start').disabled = busy || state.running || state.reconnecting;
   $('stop').disabled = !state.running && !state.reconnecting;
   const inRoom = selected && ['lobby', 'question', 'waiting', 'intro'].includes(state.selection?.phase);
-  $('pin').required = !inRoom && state.selection?.joinField !== 'nickname'; $('nickname').required = !inRoom;
-  $('room-status').textContent = inRoom ? 'Đã tham gia phòng trên Brave. Bắt đầu sẽ dùng phòng đang mở, không nhập lại PIN/nickname.' : 'Nếu chưa vào phòng, nhập PIN và nickname; nếu đã vào, app dùng phòng đang mở.';
-  $('start-reason').textContent = state.running ? '' : state.reconnecting ? 'Đang tự nối lại phiên chơi. Bấm Dừng nếu không muốn tiếp tục.' : !connected ? 'Cần nối Brave trước. Bạn vẫn có thể bấm Bắt đầu để xem hướng dẫn lỗi.' : !selected ? 'App sẽ thử nhận tab khi bạn bấm Bắt đầu.' : mode === 'api' ? state.config.hasKey && !state.apiBlocked ? 'Sẵn sàng dùng Chỉ API.' : 'Chỉ API cần key hợp lệ; không tự chuyển Google.' : parallel ? 'Sẵn sàng. Cấu hình đang nhập sẽ được lưu khi Bắt đầu.' : state.apiBlocked ? 'API đang tạm ngưng. Vẫn Bắt đầu bằng Google; đổi key hoặc kiểm tra API thành công để bật lại.' : 'Sẵn sàng chơi bằng Google, không cần API key.';
+  $('room-status').textContent = inRoom ? 'Đã tham gia phòng trên Brave. Bắt đầu sẽ dùng phòng đang mở, không nhập lại PIN/nickname.' : 'Tự vào phòng Kahoot trong Brave trước, rồi bấm Bắt đầu ở đây.';
+  $('start-reason').textContent = state.running ? '' : state.reconnecting ? 'Đang tự nối lại phiên chơi. Bấm Dừng nếu không muốn tiếp tục.' : !connected ? 'Cần nối Brave trước. Bạn vẫn có thể bấm Bắt đầu để xem hướng dẫn lỗi.' : !selected ? 'App sẽ thử nhận tab khi bạn bấm Bắt đầu.' : mode === 'api' ? state.config.hasKey && !state.apiBlocked ? 'Sẵn sàng dùng Chỉ API.' : 'Chỉ API cần key hợp lệ; không tự chuyển Google.' : parallel ? 'Sẵn sàng. Nếu đổi cấu hình, bấm Lưu cấu hình trước.' : state.apiBlocked ? 'API đang tạm ngưng. Vẫn Bắt đầu bằng Google; đổi key hoặc kiểm tra API thành công để bật lại.' : 'Sẵn sàng chơi bằng Google, không cần API key.';
   for (const id of ['endpoint', 'model']) {
     if (document.activeElement !== $(id) && !$(id).dataset.dirty) $(id).value = state.config[id];
   }
-  $('key-status').textContent = $('key').value.trim() ? 'Key đang nhập: app sẽ tự lưu khi bạn bấm Kiểm tra API hoặc Bắt đầu.' : state.apiBlocked ? `API tạm ngưng (${state.apiBlocked}); ${mode === 'api' ? 'Chỉ API chưa thể bắt đầu.' : 'Google vẫn hoạt động.'}` :
+  $('key-status').textContent = $('key').value.trim() ? 'Key đang nhập chưa được lưu. Bấm Lưu cấu hình trước.' : state.apiBlocked ? `API tạm ngưng (${state.apiBlocked}); ${mode === 'api' ? 'Chỉ API chưa thể bắt đầu.' : 'Google vẫn hoạt động.'}` :
     state.config.hasKey ? 'Đã lưu key AI; để trống để giữ key. Mã kết nối app là mã riêng ở phía trên.' :
-    mode === 'api' ? 'Chưa có API key. Chỉ API chưa thể bắt đầu; nhập key rồi Kiểm tra API.' : 'Chưa có API key AI: app vẫn chơi bằng Google. Nếu nhập key, app tự lưu trước khi Kiểm tra API hoặc Bắt đầu.';
+    mode === 'api' ? 'Chưa có API key. Chỉ API chưa thể bắt đầu; nhập key rồi Kiểm tra API.' : 'Chưa có API key AI: app vẫn chơi bằng Google. Nhập key rồi bấm Lưu cấu hình nếu muốn dùng API.';
   $('logs').replaceChildren(...state.logs.map(item => {
     const li = document.createElement('li'), time = document.createElement('time');
     time.textContent = new Date(item.at).toLocaleTimeString('vi-VN');
@@ -73,11 +73,6 @@ async function sync() {
 $('answer-mode').addEventListener('change', () => { $('answer-mode').dataset.dirty = '1'; if (latest) render(latest); });
 for (const id of ['endpoint', 'model']) $(id).addEventListener('input', () => { $(id).dataset.dirty = '1'; });
 $('key').addEventListener('input', () => { if (latest) render(latest); });
-$('hms-preset').addEventListener('click', () => {
-  if (!latest?.apiPreset || latest.running || latest.reconnecting) return;
-  for (const id of ['endpoint','model']) { $(id).value = latest.apiPreset[id]; $(id).dataset.dirty = '1'; }
-  $('error').textContent = 'Đã điền endpoint/model HMS mới. Nhập key HMS của bạn rồi Lưu hoặc Kiểm tra API.';
-});
 $('config-form').addEventListener('submit', async event => {
   event.preventDefault();
   const result = await action(window.kahootApp.save(currentConfig()));
@@ -87,8 +82,8 @@ $('config-form').addEventListener('submit', async event => {
 });
 $('play-form').addEventListener('submit', async event => {
   event.preventDefault(); busy = true; if (latest) render(latest);
-  const result = await action(window.kahootApp.start({ pin: $('pin').value.trim(), nickname: $('nickname').value.trim(), config: currentConfig() }));
-  busy = false; delete $('answer-mode').dataset.dirty; await sync();
+  const result = await action(window.kahootApp.start({ config: currentConfig() }));
+  busy = false; await sync();
   if (result !== null && latest?.config.hasKey) $('key').value = '';
 });
 $('stop').addEventListener('click', () => action(window.kahootApp.stop()));
@@ -96,7 +91,7 @@ $('test-api').addEventListener('click', async () => {
   $('test-api').disabled = true;
   const result = await action(window.kahootApp.testApi(currentConfig()));
   if (result) { $('error').textContent = result.message; if (latest?.config.hasKey) $('key').value = ''; }
-  $('test-api').disabled = false; delete $('answer-mode').dataset.dirty; await sync();
+  $('test-api').disabled = false; await sync();
 });
 $('copy-code').addEventListener('click', async () => {
   if (await action(window.kahootApp.copyPairingCode())) {
@@ -108,3 +103,42 @@ window.kahootApp.onState(render);
 window.addEventListener('focus', sync);
 setInterval(sync, 2000);
 void sync();
+
+function previewHotkey() {
+  editingHotkey = {key:editingHotkey?.key ?? '',ctrl:$('hotkey-ctrl').checked,alt:$('hotkey-alt').checked,shift:$('hotkey-shift').checked};
+  $('hotkey-key').value=editingHotkey.key;
+  $('hotkey-preview').textContent=editingHotkey.key ? hotkeyLabel(editingHotkey) : 'Chưa chọn phím chính';
+}
+$('edit-hotkey').addEventListener('click',()=>{
+  editingHotkey=latest?.hotkey ? {...latest.hotkey} : {key:'',ctrl:false,alt:false,shift:false};
+  for(const name of ['ctrl','alt','shift']) $('hotkey-'+name).checked=editingHotkey[name];
+  $('hotkey-error').textContent='';previewHotkey();$('hotkey-dialog').showModal();$('hotkey-key').focus();
+});
+$('hotkey-key').addEventListener('keydown',event=>{
+  if(event.key==='Escape')return;
+  event.preventDefault();event.stopPropagation();
+  if(['Control','Alt','Shift','Meta'].includes(event.key)||event.repeat)return;
+  const key=event.code.startsWith('Key')?event.code.slice(3):event.code.startsWith('Digit')?event.code.slice(5):event.code;
+  editingHotkey.key=key;
+  for(const name of ['ctrl','alt','shift']) if(event[name+'Key']) $('hotkey-'+name).checked=true;
+  previewHotkey();
+});
+for(const name of ['ctrl','alt','shift']) $('hotkey-'+name).addEventListener('change',previewHotkey);
+$('cancel-hotkey').addEventListener('click',()=>$('hotkey-dialog').close());
+async function saveHotkey(value) {
+  try {
+    const normalized=normalizeHotkey(value);
+    const result=await window.kahootApp.saveHotkey(normalized);
+    if(!result.ok)throw new Error(result.error);
+    render(result.value);$('hotkey-dialog').close();
+  }catch(error){$('hotkey-error').textContent=error.message;}
+}
+$('save-hotkey').addEventListener('click',()=>saveHotkey(editingHotkey));
+$('clear-hotkey').addEventListener('click',()=>saveHotkey(null));
+window.addEventListener('keydown',event=>{
+  if(!document.hasFocus()||$('hotkey-dialog').open||event.defaultPrevented||!matchesHotkey(latest?.hotkey,event))return;
+  if(event.target.closest('input,select,textarea,[contenteditable="true"]'))return;
+  event.preventDefault();
+  if(latest.running||latest.reconnecting) $('stop').click();
+  else if(!busy) $('play-form').requestSubmit();
+});

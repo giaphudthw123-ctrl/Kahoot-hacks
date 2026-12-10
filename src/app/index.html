@@ -8,20 +8,18 @@
 <section class="pair"><div><p class="eyebrow">01 / KẾT NỐI</p><h2>Ghép nối extension</h2><p>Nhập mã này trong extension một lần. App tự nhận tab Kahoot và tự nối lại khi gián đoạn.</p><p id="connection-detail" role="status"></p><div class="connection-chips"><span id="connection-app" class="badge">App ↔ Brave: chưa nối</span><span id="connection-tab" class="badge">Tab: chưa chọn</span><span id="connection-api" class="badge">Đáp án: Google</span></div></div><div><code id="pair-code">…</code><p id="pair-expiry">Mã cố định · chỉ đổi khi bạn chủ động đổi</p><div class="actions"><button id="copy-code" class="secondary">Sao chép mã</button><button id="refresh" class="secondary">Đổi mã</button></div></div></section>
 <div class="columns"><section><p class="eyebrow">02 / NGUỒN ĐÁP ÁN</p><h2>Cấu hình API</h2><form id="config-form">
 <label>Nguồn đáp án<select id="answer-mode"><option value="google">Chỉ Google Search</option><option value="api">Chỉ API key</option><option value="both" selected>Cả API và Google</option></select></label><p id="mode-detail" class="muted"></p>
-<label>Endpoint<input id="endpoint" type="text" inputmode="url" autocomplete="off" spellcheck="false"></label>
-<label>Model<input id="model" autocomplete="off" spellcheck="false"></label>
-<button id="hms-preset" type="button" class="secondary">Điền endpoint/model HMS mới</button><p class="muted">OpenAI-compatible · Bearer key · API tối đa 15 giây. Chế độ Cả hai chạy Google song song.</p>
+<label>Endpoint<input id="endpoint" placeholder="" type="text" inputmode="url" autocomplete="off" spellcheck="false"></label>
+<label>Model<input id="model" placeholder="" autocomplete="off" spellcheck="false"></label>
+<p class="muted">OpenAI-compatible · Bearer key · API tối đa 15 giây. Chế độ Cả hai chạy Google song song.</p>
 <label>API key AI (không bắt buộc)<input id="key" type="password" autocomplete="off" placeholder="Không có key vẫn chơi bằng Google"></label>
 <p id="key-status" class="muted"></p><div class="actions"><button type="submit" class="secondary">Lưu cấu hình</button><button id="test-api" type="button" class="secondary">Kiểm tra API</button></div></form>
 <p class="muted">Google mở tab nền trong đúng cửa sổ Brave có Kahoot, không tạo cửa sổ riêng hoặc tab trống. Chỉ API gặp lỗi sẽ báo và dừng. Không đọc được đồng hồ: chờ tối đa 15 giây trước khi chọn ngẫu nhiên nếu câu còn mở.</p></section>
-<section><p class="eyebrow">03 / PHÒNG TRỰC TIẾP</p><h2>Sẵn sàng tham gia</h2><form id="play-form">
-<label>PIN phòng<input id="pin" inputmode="numeric" pattern="[0-9]{4,12}" required autocomplete="off" placeholder="Ví dụ: 123456"></label>
-<label>Nickname<input id="nickname" maxlength="50" required autocomplete="off" placeholder="Tên hiển thị trong phòng"></label>
+<section><p class="eyebrow">03 / PHÒNG TRỰC TIẾP</p><h2>Điều khiển phòng đang mở</h2><form id="play-form">
 <p id="room-status" class="muted"></p><p id="start-reason" role="status"></p>
-<div class="actions"><button id="start" type="submit">Bắt đầu <span>→</span></button><button id="stop" type="button" class="danger">Dừng</button></div></form>
+<div class="actions"><button id="start" type="submit">Bắt đầu <span>→</span></button><button id="stop" type="button" class="danger">Dừng</button><button id="edit-hotkey" type="button" class="secondary">Phím: <span id="hotkey-label">Chưa đặt</span> · Sửa</button></div></form>
 <p class="muted">Brave hiện thanh thông báo debugger khi chạy. Đóng cửa sổ app sẽ thu vào khay; chọn Thoát trong menu khay để thoát hẳn.</p></section></div>
 <section><h2>Dữ liệu đọc từ tab</h2><p id="read-source">Chưa đọc câu hỏi.</p><p id="read-question"></p><ul id="read-options"></ul><p id="read-reason" class="muted"></p></section>
 <section class="activity"><h2>Lần xử lý gần nhất</h2><p id="attempt-question"></p><p id="attempt-result"></p><p id="attempt-google" class="muted"></p><blockquote id="attempt-excerpt"></blockquote></section>
 <section class="activity"><div class="section-head"><h2>Hoạt động</h2><span id="running" class="badge">Đã dừng</span></div><p id="message" role="status">Đang khởi động…</p><p id="error" role="alert"></p><ol id="logs"></ol></section>
 <footer>Đáp án nhanh nhất có thể · Không bảo đảm đúng mọi câu · Câu đa phương tiện và ý kiến dành cho bạn</footer>
-</main><script src="renderer.js"></script></body></html>
+</main><dialog id="hotkey-dialog" aria-labelledby="hotkey-title"><h2 id="hotkey-title">Phím tắt Bật/Dừng</h2><p class="muted">Chỉ hoạt động khi cửa sổ app được chọn.</p><label>Bấm phím chính<input id="hotkey-key" readonly placeholder="Bấm một phím…"></label><div class="hotkey-modifiers"><label><input id="hotkey-ctrl" type="checkbox"> Ctrl</label><label><input id="hotkey-alt" type="checkbox"> Alt</label><label><input id="hotkey-shift" type="checkbox"> Shift</label></div><p id="hotkey-preview"></p><p id="hotkey-error" role="alert"></p><div class="actions"><button id="save-hotkey" type="button">Lưu</button><button id="clear-hotkey" type="button" class="secondary">Xóa</button><button id="cancel-hotkey" type="button" class="secondary">Hủy</button></div></dialog><script type="module" src="renderer.js"></script></body></html>

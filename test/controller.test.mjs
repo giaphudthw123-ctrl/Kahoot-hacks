@@ -14,7 +14,7 @@ class FakeBridge extends EventEmitter {
 }
 test('AC-07/09: reconnect clears selection, stops session and blocks stale room events', async () => {
   const bridge = new FakeBridge(), controller = new AppController(bridge);
-  bridge.emit('connected'); bridge.emit('event', { name: 'selected', value: { protocol: 2, phase: 'join' } });
+  bridge.emit('connected'); bridge.emit('event', { name: 'selected', value: { protocol: 2, phase: 'lobby' } });
   await controller.start(config, player);
   const oldSession = controller.session;
   bridge.emit('connected');
@@ -25,7 +25,7 @@ test('AC-07/09: reconnect clears selection, stops session and blocks stale room 
 });
 test('AC-07: restart waits for old stop acknowledgement before sending a new start', async () => {
   const bridge = new FakeBridge(), controller = new AppController(bridge), stopped = deferred();
-  bridge.emit('event', { name: 'selected', value: { protocol: 2, phase: 'join' } }); await controller.start(config, player);
+  bridge.emit('event', { name: 'selected', value: { protocol: 2, phase: 'lobby' } }); await controller.start(config, player);
   bridge.request = async (method, params) => {
     bridge.calls.push({ method, params });
     if (method === 'stop') return stopped.promise;
@@ -161,4 +161,11 @@ test('0.1.7: API timeout/busy lets parallel Google finish without permanently bl
   await controller.onEvent(wire(controller,'fallback-1'));assert.equal(controller.state.lastAttempt.source,'google');assert.equal(controller.apiBlocked,null);
   await controller.onEvent(wire(controller,'fallback-2'));assert.equal(calls,2);controller.stop();
  }
+});
+
+test('0.1.9: app refuses to auto-join even if PIN/name are supplied',async()=>{
+ const bridge=new FakeBridge(),controller=new AppController(bridge);
+ bridge.emit('event',{name:'selected',value:{protocol:2,phase:'join'}});
+ await assert.rejects(controller.start({},player),/Tự vào phòng Kahoot/);
+ assert.equal(bridge.calls.some(c=>c.method==='start'),false);
 });

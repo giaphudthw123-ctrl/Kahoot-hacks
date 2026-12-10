@@ -2,15 +2,16 @@ import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, safeStorage, scre
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { normalizeHotkey } from './hotkey.mjs';
 import { Bridge } from '../bridge/server.mjs';
 import { AppController } from './controller.mjs';
-import { createApiProvider, DEFAULT_API_ENDPOINT, DEFAULT_API_MODEL, API_TIMEOUT_MS } from '../providers/api.mjs';
+import { createApiProvider, API_TIMEOUT_MS } from '../providers/api.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // Optional explicit profile for isolated automated checks/development.
 if (process.env.KAHOOT_PROFILE_PATH) app.setPath('userData', path.resolve(process.env.KAHOOT_PROFILE_PATH));
 let window, tray, bridge, controller, toastWindow, toastTimer, lastToast, quitting = false, saved = {};
-let persistence = Promise.resolve();
+let persistence = Promise.resolve(), configuredHotkey = null;
 const single = app.requestSingleInstanceLock();
 if (!single) app.quit();
 else {
@@ -43,10 +44,10 @@ async function load() {
 }
 function publicState() {
   return { ...controller.publicState(), appVersion: app.getVersion(), connected: bridge.connected, config: {
-    endpoint: saved.endpoint ?? DEFAULT_API_ENDPOINT,
-    model: saved.model ?? DEFAULT_API_MODEL, hasKey: Boolean(saved.apiKey),
+    endpoint: saved.endpoint ?? '',
+    model: saved.model ?? '', hasKey: Boolean(saved.apiKey),
     answerMode: saved.answerMode ?? 'both',
-  }, apiPreset: { endpoint: DEFAULT_API_ENDPOINT, model: DEFAULT_API_MODEL }, pairingCode: bridge.code, pairingPersistent: saved.pairingCode === bridge.code && availableEncryption(),
+  }, hotkey: configuredHotkey, pairingCode: bridge.code, pairingPersistent: saved.pairingCode === bridge.code && availableEncryption(),
   secureStorage: availableEncryption(), port: bridge.port };
 }
 function emit() {
@@ -61,6 +62,7 @@ function emit() {
 }
 async function boot() {
   await load();
+  try { configuredHotkey = normalizeHotkey(JSON.parse(await fs.readFile(path.join(app.getPath('userData'),'hotkey.json'),'utf8'))); } catch { configuredHotkey = null; }
   bridge = new Bridge({ pairing: saved.pairing, pairingCode: saved.pairingCode, savePairing: async pairing => {
     const previous = saved; saved = { ...saved, pairing };
     if (!availableEncryption()) return; // Memory-only connection; UI explicitly reports persistence unavailable.
@@ -106,7 +108,7 @@ async function boot() {
   const register = (channel, fn) => ipcMain.handle(channel, async (event, data) => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) throw new Error('IPC denied');
     try { return { ok: true, value: await fn(data) }; }
-    catch (error) { return { ok: false, error: ['start', 'save-config', 'test-api'].includes(channel) ? readableError(error) : 'Thao tác không thành công.' }; }
+    catch (error) { return { ok: false, error: ['start', 'save-config', 'test-api', 'save-hotkey'].includes(channel) ? readableError(error) : 'Thao tác không thành công.' }; }
   });
   register('state', () => publicState());
   register('pairing-code', async () => {
@@ -117,13 +119,21 @@ async function boot() {
   register('copy-pairing-code', () => { clipboard.writeText(bridge.code); return true; });
   register('stop', () => controller.stop());
   register('save-config', async data => { await saveConfiguration(data); return publicState(); });
+  register('save-hotkey', async data => {
+    const hotkey = normalizeHotkey(data);
+    const file = path.join(app.getPath('userData'),'hotkey.json');
+    await fs.mkdir(path.dirname(file), {recursive:true});
+    await fs.writeFile(file+'.tmp',JSON.stringify(hotkey), {mode:0o600});
+    await fs.rename(file+'.tmp',file); configuredHotkey=hotkey;
+    emit(); return publicState();
+  });
   register('start', async data => {
-    if (data?.config) await saveConfiguration(data.config);
+    requireSavedConfiguration(data?.config);
     return controller.start(saved, data ?? {});
   });
   register('test-api', async data => {
     if (controller.running) return { message: 'Dừng trước khi kiểm tra API.' };
-    if (data) await saveConfiguration(data);
+    requireSavedConfiguration(data);
     if (!saved.apiKey) throw new Error('Chưa có API key để kiểm tra. Bạn vẫn có thể Bắt đầu bằng Google.');
     try {
       const stages = { connecting: 'Đang kiểm tra API: kết nối, tối đa 15 giây.', 'waiting-content': 'Đã nhận phản hồi HTTP; đang đợi nội dung AI trong hạn 15 giây.', receiving: 'Đang nhận nội dung trả lời từ API.', complete: 'Đã nhận đáp án API hợp lệ.' };
@@ -154,7 +164,7 @@ async function boot() {
 
 function readableError(error) {
   const messages = {
-    'invalid-endpoint': 'Endpoint không hợp lệ. Nhập URL HTTPS đầy đủ, ví dụ https://100milionseek.top/v1.',
+    'invalid-endpoint': 'Endpoint không hợp lệ. Nhập URL HTTPS đầy đủ của nhà cung cấp.',
     'invalid-config': 'Chưa có model hoặc API key AI hợp lệ. Kiểm tra hai ô này.',
     'http-401': 'Dịch vụ từ chối xác thực (401). Kiểm tra key trên trang nhà cung cấp.',
     'http-403': 'Dịch vụ từ chối truy cập (403). Đây là lỗi truy cập dịch vụ, chưa đủ để kết luận key sai.',
@@ -184,7 +194,7 @@ async function saveConfiguration(data) {
   const mode = data.answerMode ?? saved.answerMode ?? 'both';
   if (!['google','api','both'].includes(mode)) throw new Error('Chế độ nguồn đáp án không hợp lệ.');
   const next = { ...saved, endpoint: data.endpoint.trim(), model: data.model.trim(), apiKey: data.apiKey.trim() || saved.apiKey, answerMode: mode };
-  if (saved.apiKey && next.endpoint !== (saved.endpoint ?? DEFAULT_API_ENDPOINT) && !data.apiKey.trim()) throw new Error('Endpoint đã đổi. Nhập key cho endpoint mới; app không tự gửi key đã lưu sang endpoint khác.');
+  if (saved.apiKey && next.endpoint !== (saved.endpoint ?? '') && !data.apiKey.trim()) throw new Error('Endpoint đã đổi. Nhập key cho endpoint mới; app không tự gửi key đã lưu sang endpoint khác.');
   if (next.apiKey && mode !== 'google') createApiProvider(next);
   if (next.apiKey !== saved.apiKey) delete next.apiBlocked;
   // Do not require another write when the user presses Start with unchanged saved configuration.
@@ -194,4 +204,13 @@ async function saveConfiguration(data) {
   catch (error) { saved = previous; throw error; }
   controller.configureApi(saved);
   controller.log(`Đã lưu chế độ ${mode === 'google' ? 'Chỉ Google' : mode === 'api' ? 'Chỉ API' : 'API + Google'}.`); emit();
+}
+
+function requireSavedConfiguration(data) {
+  if (!data) return;
+  if (typeof data.endpoint !== 'string' || typeof data.model !== 'string' || typeof data.apiKey !== 'string' ||
+      data.endpoint.trim() !== (saved.endpoint ?? '') || data.model.trim() !== (saved.model ?? '') ||
+      data.apiKey.trim() || (data.answerMode ?? 'both') !== (saved.answerMode ?? 'both')) {
+    throw new Error('Cấu hình đã thay đổi. Bấm Lưu cấu hình trước khi Bắt đầu hoặc Kiểm tra API.');
+  }
 }

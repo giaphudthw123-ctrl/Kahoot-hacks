@@ -1,3 +1,11 @@
+# Kiểm chứng 0.1.9
+
+87 unit/integration tests đạt: URL Google mới có mã riêng, chỉ deleteUrl URL sở hữu trước đóng tab, cùng mã redirect, lỗi vẫn đóng tab; phím và modifier chính xác; từ chối auto-join. UI profile mới trống, không PIN/name/preset, draft không gửi/lưu, modal giữ/hủy và Ctrl+K Bật/Dừng. DOM/CDP fixture xác nhận các URL search được xóa sau xử lý.
+
+Windows native/packaged bổ sung lưu thủ công và hotkey qua restart, cần đối chiếu run 0.1.9. Runtime Chrome history trong fixture là mock; không đồng nhất với dọn history live Brave. Google My Activity ngoài phạm vi.
+
+---
+
 # Kiểm chứng 0.1.8
 
 Input nguyên cấu trúc ảnh gồm heading AI, check mark riêng dòng, nhãn Bắt đầu/Kết thúc phần được đánh dấu, A. Do, drink và giải thích. Trước sửa matcher trả null; sau sửa trả A. Có trường hợp nhãn English, check mark không wrapper, metadata không có đáp án, nhãn/nội dung mâu thuẫn và nhãn nằm sau heading Giải thích.

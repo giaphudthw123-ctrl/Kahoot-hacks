@@ -34,3 +34,26 @@ test('0.1.5: abort removes the created tab and rejects tabs whose selected page 
  const other=mockChrome();other.chrome.tabs.get=async()=>({windowId:6,url:'https://example.test'});
  await assert.rejects(new SearchTabs(other.chrome,7).open('https://www.google.com/search?q=one'),/wrong-tab/);assert.equal(other.created.length,0);
 });
+
+test('history: delete only the newly tagged search URL, before closing the tab',async()=>{
+ const m=mockChrome(),order=[],errors=[];
+ m.chrome.history={deleteUrl:async value=>order.push(['history',value.url])};
+ m.chrome.tabs.remove=async id=>order.push(['close',id]);
+ const owner=new SearchTabs(m.chrome,7,()=>errors.push(true));
+ const original='https://www.google.com/search?q=Do+you+drink';
+ const tab=await owner.open(original),tagged=m.created[0].url;
+ assert.notEqual(tagged,original);assert.equal(new URL(tagged).searchParams.get('q'),'Do you drink');
+ const final=new URL(tagged);final.searchParams.set('source','hp');m.chrome.tabs.get=async()=>({url:final.href});
+ await owner.release(tab.id);await owner.release(tab.id);
+ assert.deepEqual(order,[['history',tagged],['history',final.href],['close',tab.id]]);
+ assert.equal(order.some(x=>x[1]===original),false);assert.deepEqual(errors,[]);
+});
+test('history: cleanup failure still closes tab and never deletes unrelated redirect/history',async()=>{
+ const m=mockChrome(),deleted=[],errors=[];
+ m.chrome.history={deleteUrl:async({url})=>{deleted.push(url);throw new Error('denied');}};
+ const owner=new SearchTabs(m.chrome,7,()=>errors.push(true));
+ const tab=await owner.open('https://www.google.com/search?q=test');
+ m.chrome.tabs.get=async()=>({url:'https://www.google.com/search?q=personal'});
+ await owner.release(tab.id);
+ assert.deepEqual(deleted,[m.created[0].url]);assert.deepEqual(errors,[true]);assert.deepEqual(m.removed,[tab.id]);
+});

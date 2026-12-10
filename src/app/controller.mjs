@@ -89,7 +89,7 @@ export class AppController extends EventEmitter {
     this.state.logs = this.state.logs.slice(0, 100);
     this.update({ message, ...(toast ? { toast: { id: randomUUID(), message } } : {}) });
   }
-  async start(config, { pin, nickname }) {
+  async start(config) {
     await this.stopping;
     if (this.running) throw new Error('App đang chạy.');
     if (!this.bridge.connected) throw new Error('Chưa kết nối Brave. Mở extension và ghép nối bằng mã trong app.');
@@ -100,15 +100,14 @@ export class AppController extends EventEmitter {
     if (this.state.selection?.protocol !== 2) throw new Error('Extension đang dùng bản cũ. Cập nhật extension đi kèm app, tải lại tab Kahoot rồi kết nối lại.');
     if (this.extensionVersion && this.state.selection?.version !== this.extensionVersion) throw new Error(`App ${this.extensionVersion} và extension ${this.state.selection?.version || 'không rõ'} chưa đồng bộ. Nạp extension đi kèm app và tải lại tab Kahoot.`);
     const inRoom = ['lobby', 'question', 'waiting', 'intro'].includes(this.state.selection?.phase);
-    if (!inRoom && ((this.state.selection?.joinField !== 'nickname' && (typeof pin !== 'string' || !/^\d{4,12}$/.test(pin))) || typeof nickname !== 'string' ||
-        !nickname.trim() || nickname.length > 50)) throw new Error('Nhập PIN và nickname để tham gia phòng.');
+    if (!inRoom) throw new Error('Tự vào phòng Kahoot trên Brave trước rồi bấm Bắt đầu. App không nhập PIN hoặc nickname.');
     this.configureApi(config);
     const mode = this.answerMode;
     if (mode === 'api' && (!config.apiKey || this.apiBlocked)) throw new Error(this.apiBlocked ? 'API đang tạm ngưng. Kiểm tra API thành công hoặc đổi key trước khi dùng Chỉ API.' : 'Chế độ Chỉ API cần API key. Nhập key rồi Kiểm tra API.');
     const api = mode !== 'google' && config.apiKey && !this.apiBlocked ? this.apiFactory(config) : null;
     const session = randomUUID(), epoch = ++this.epoch;
     this.session = session; this.running = true; this.wantRunning = true;
-    this.resumePlayer = { pin: pin ?? '', nickname: nickname?.trim() ?? '', answerMode: mode };
+    this.resumePlayer = { pin: '', nickname: '', answerMode: mode };
     this.coordinator = new Coordinator({
       providers: {
         api: async (q, context) => {
@@ -195,7 +194,7 @@ export class AppController extends EventEmitter {
     }
     if (name === 'join-error') {
       const limit = Number.isInteger(value.maxLength) && value.maxLength > 0 && value.maxLength < 1000 ? ` (${value.maxLength} ký tự)` : '';
-      const messages = { 'nickname-too-long': `Tên dài hơn giới hạn Kahoot${limit}. Sửa nickname trong app rồi Bắt đầu lại.`,
+      const messages = { 'nickname-too-long': `Tên dài hơn giới hạn Kahoot${limit}. Sửa tên trực tiếp trên Brave rồi Bắt đầu lại.`,
         'join-input-unconfirmed': 'Chưa điền được ô nhập trong Brave. Kiểm tra tab và thử lại.',
         'join-rejected': 'Kahoot chưa chấp nhận PIN/nickname sau khi gửi. Kiểm tra lỗi trên trang hoặc đổi nickname.',
         'join-timeout': 'Hết thời gian chờ vào phòng. Kiểm tra PIN/nickname trong Brave.' };
@@ -216,7 +215,7 @@ export class AppController extends EventEmitter {
       this.log(`${name === 'choice-target' ? 'Nút chuẩn bị bấm' : value.kind === 'ai-overview' ? 'Google AI Overview trả' : 'Kết quả Google thường trả'}: ${texts.join(' | ').slice(0,1000)}`); return;
     }
     if (name === 'manual') { this.interruptAttempt('manual-answer'); this.coordinator.manualAnswer(); this.log('Bạn đã thao tác; nhường câu hiện tại cho bạn.'); return; }
-    if (name === 'notice') { this.log('Câu này cần bạn tự trả lời.', true); return; }
+    if (name === 'notice') { this.log(value?.code === 'history-cleanup-failed' ? 'Chưa xóa được lịch sử tìm kiếm của app. Kiểm tra quyền history của extension.' : 'Câu này cần bạn tự trả lời.', true); return; }
     if (name === 'question-time') {
       const transit = Date.now() - value.emittedWallMs;
       if (value.questionId !== this.state.reading?.questionId || !Number.isFinite(value.remainingMs) || value.remainingMs < 0 || value.remainingMs > 3600000 || !Number.isFinite(transit) || transit < -500) return;

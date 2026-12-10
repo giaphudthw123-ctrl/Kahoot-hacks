@@ -54,14 +54,23 @@ test('Windows desktop: unsaved API form, encrypted persistence, answers, reconne
     assert.equal(state.secureStorage, true, 'Windows credential encryption must actually be available');
     assert.equal(state.pairingPersistent, true);
     const code = state.pairingCode;
+    await page.locator('#edit-hotkey').click();await page.locator('#hotkey-key').press('K');await page.locator('#hotkey-ctrl').check();await page.locator('#save-hotkey').click();
+    await page.waitForFunction(()=>!document.querySelector('#hotkey-dialog').open);
+
     await page.locator('#copy-code').click();
     assert.equal(await application.evaluate(({ clipboard }) => clipboard.readText()), code);
 
-    // This reproduces the report: values are typed, but Save is never clicked.
+    // Changed fields must not be persisted or sent before explicit Save.
     const dummyKey = 'ci-placeholder-never-a-real-api-key';
     await page.locator('#endpoint').fill('https://api.example.test/custom/v1');
     await page.locator('#model').fill('fixture-model');
     await page.locator('#key').fill(dummyKey);
+    await page.locator('#test-api').click();
+    await page.waitForFunction(() => document.querySelector('#error').textContent.includes('Lưu cấu hình'));
+    assert.equal((await readState(page)).config.endpoint,'');
+    assert.equal(await application.evaluate(()=>globalThis.__testApiRequests.length),0);
+    await page.locator('#config-form button[type=submit]').click();
+    await page.waitForFunction(()=>document.querySelector('#key').value==='');
     await page.locator('#test-api').click();
     await page.waitForFunction(() => document.querySelector('#error').textContent.includes('Đáp án câu mẫu đúng'));
     state = await readState(page);
@@ -74,7 +83,7 @@ test('Windows desktop: unsaved API form, encrypted persistence, answers, reconne
     peer = new ControlledExtensionPeer();
     await peer.connect({ code });
     await page.waitForFunction(() => document.querySelector('#connection-tab').textContent.includes('đã ở trong phòng'));
-    assert.equal(await page.locator('#pin').getAttribute('required'), null);
+    assert.equal(await page.locator('#pin').count(),0);assert.equal(await page.locator('#nickname').count(),0);
     await page.locator('#start').click();
     await until(() => peer.starts.length === 1);
     await page.waitForFunction(() => document.querySelector('#running').textContent === 'Đang chạy');
@@ -114,6 +123,7 @@ test('Windows desktop: unsaved API form, encrypted persistence, answers, reconne
     await application.close(); application = null;
     page = await launch();
     state = await readState(page);
+    assert.equal(state.hotkey.key,'K');assert.equal(state.hotkey.ctrl,true);
     assert.equal(state.pairingCode, code, 'code must survive a real Windows process restart');
     assert.equal(state.config.hasKey, true, 'key must decrypt correctly after restart');
     assert.equal(state.config.answerMode,'google','answer source must survive Windows restart');
@@ -155,7 +165,7 @@ test('Windows desktop: unsaved API form, encrypted persistence, answers, reconne
       platform: process.platform, packaged: Boolean(process.env.KAHOOT_ELECTRON_PATH), status: 'passed',
       real: ['Electron Windows process', 'UI/preload/IPC', 'Windows safeStorage encrypt/decrypt after restart', 'clipboard', 'WebSocket bridge', 'main-process provider/arbiter'],
       fixtures: ['API responses', 'extension protocol peer', 'question snapshots', 'Google answer candidates'],
-      checked: ['current unsaved config', 'fixed code after process restart', 'Start in lobby without PIN', 'API answer', 'resume without duplicate', 'quota fallback', 'quota persistence', 'manual API re-enable', 'answer mode persistence', 'last attempt retained', 'endpoint key binding', 'close hides window'],
+      checked: ['explicit save required', 'hotkey persistence', 'fixed code after process restart', 'Start in lobby without PIN', 'API answer', 'resume without duplicate', 'quota fallback', 'quota persistence', 'manual API re-enable', 'answer mode persistence', 'last attempt retained', 'endpoint key binding', 'close hides window'],
       unverified: ['Brave MV3 extension installed on a user computer', 'real Kahoot room DOM', 'live Google Search', 'live user API', 'clicking Windows shell tray menu'],
     }, null, 2));
   });

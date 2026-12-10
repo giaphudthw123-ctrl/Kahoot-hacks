@@ -1,3 +1,16 @@
+# Kahoot Assistant 0.1.9 — Dọn history, phím tắt và phòng đang mở
+
+- Đọc được Google thì dọn URL tìm kiếm mới của app rồi đóng tab ngay. Thêm quyền history; không quét/xóa lịch sử cũ hoặc tìm kiếm thủ công.
+- Nút Sửa phím cạnh Bắt đầu: bắt phím, tick Ctrl/Alt/Shift, Lưu/Hủy/Xóa. Bật/Dừng chỉ khi cửa sổ app được chọn, giữ tổ hợp qua restart.
+- Bỏ endpoint/model điền sẵn và preset HMS. Chỉ Lưu cấu hình mới lưu; Bắt đầu/Kiểm tra API yêu cầu lưu khi form thay đổi.
+- Bỏ ô PIN/nickname: tự vào phòng trên Brave trước khi Bắt đầu.
+
+87 unit/integration tests và DOM/CDP/UI đã đạt. Windows native/packaged phải đạt trước phát hành. History/Google/Kahoot ở test vẫn là fixture, chưa nghiệm thu extension trên máy người dùng. Dọn history không xóa Google My Activity.
+
+Cập nhật **cả app và extension 0.1.9**, chấp nhận quyền history, tải lại tab Kahoot. API vẫn tối đa 15 giây.
+
+---
+
 # Kahoot Assistant 0.1.8 — Nhận đáp án sau dòng đánh dấu Google
 
 - Sửa trường hợp AI Overview đã có `A. Do, drink` nhưng app tiếp tục chờ vì gặp `[Bắt đầu phần được đánh dấu]` trước đáp án.

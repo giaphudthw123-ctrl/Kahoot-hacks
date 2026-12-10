@@ -81,12 +81,13 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
   await page.addScriptTag({content:await fs.readFile('extension/content.js','utf8')});
   await page.waitForFunction(()=>window.__contentHandlers.length===1);
   let googleBlocks=[{kind:'ai-overview',text:'✅ **A. Does, listen**'}];
-  const searchTabs=[];
+  const searchTabs=[],deletedHistory=[];
   let googleReaderVersion='0.1.2', firstRead=true, googleInjections=0, earlySearchBlocks=null;
   const chrome = {
     runtime:{id:extensionId,getManifest:()=>({version:'0.1.2'}),onMessage:event()},
     storage:{ local:{get:async()=>storage,set:async value=>Object.assign(storage,value)},session:{get:async()=>({}),set:async()=>{}} },
     scripting:{executeScript:async data=>{if(data.files.includes('google.js'))googleInjections++;}},
+    history:{deleteUrl:async({url})=>deletedHistory.push(url)},
     windows:{create:async()=>{throw new Error('must not create a window');}},
     tabs:{ query:async()=>[{id:7,url:'https://kahoot.it/join',title:'Kahoot'}],get:async id=>({id,windowId:9,url:id===8?'https://www.google.com/search?q=fixture':'https://kahoot.it/join',title:'Fixture'}),
       create:async data=>{searchTabs.push(data);return {id:8};},
@@ -200,4 +201,5 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
   await assert.rejects(bridge.request('search',negative),/google-reader-outdated/);
   assert.equal(searchTabs.length,7);for(const tab of searchTabs){assert.equal(tab.windowId,9);assert.equal(tab.openerTabId,7);assert.equal(tab.active,false);assert.notEqual(tab.url,'about:blank');}
   await bridge.request('stop');
+  assert.deepEqual(deletedHistory,searchTabs.map(tab=>tab.url));
 });

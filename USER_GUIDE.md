@@ -1,8 +1,8 @@
-# Hướng dẫn dùng bản thử nghiệm 0.1.8
+# Hướng dẫn dùng bản thử nghiệm 0.1.9
 
 ## Cài trên Windows
 
-1. Giải nén toàn bộ `Kahoot-Assistant-0.1.8-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
+1. Giải nén toàn bộ `Kahoot-Assistant-0.1.9-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
 2. Mở `Kahoot Assistant.exe`. Không cần cài Node.js để dùng gói Windows.
 3. Mở Brave → `brave://extensions` → Developer mode → **Load unpacked** → chọn thư mục `extension` nằm cạnh exe.
 4. Tải lại tab Kahoot nếu đã mở trước khi cài extension.
@@ -13,16 +13,16 @@ Gói zip là bản Windows x64 dạng thư mục nén. Nếu dùng bộ cài `.e
 
 1. Mở app và extension. Nhập mã trong app vào popup extension, bấm **Ghép nối**. Mã cố định được lưu mã hóa trên máy, không tự hết hạn hoặc đổi sau ghép nối. Dùng nút Sao chép mã. Chỉ bấm Đổi mã nếu muốn thu hồi ghép nối và ghép lại.
 2. App lưu token ghép nối và API key bằng Electron safeStorage, mã hóa gắn tài khoản Windows. Extension chỉ giữ token kết nối app, không giữ API key.
-3. Kiểm tra endpoint và model trong app. API key không bắt buộc. Không có key thì vẫn Bắt đầu bằng Google. Nếu có key, nhập **key mới**; Kiểm tra API và Bắt đầu tự lưu nội dung đang nhập. Không dùng lại key từng gửi trong chat. Endpoint/model mặc định chưa được xác thực với dịch vụ thật.
+3. Kiểm tra endpoint và model trong app. API key không bắt buộc. Không có key thì vẫn Bắt đầu bằng Google. Nếu có key, nhập **key mới**; bấm **Lưu cấu hình** trước khi Kiểm tra API hoặc Bắt đầu. Không dùng lại key từng gửi trong chat. Endpoint/model không tự điền sẵn; giữ trống nếu chỉ dùng Google.
 4. Bấm **Kiểm tra API** để gửi câu mẫu với key đã lưu. Đây là một request thật, có thể tiêu tốn hạn mức dịch vụ. Nếu lỗi HTTP/model/định dạng thì xử lý trước khi chơi.
 5. Extension tự nối lại bằng token đã lưu khi mở lại app/Brave. Có thể dùng Kiểm tra / nối lại app để yêu cầu ngay. Chỉ ghép lại khi chủ động đổi mã hoặc xóa extension.
 
 ## Bắt đầu
 
-1. Mở `https://kahoot.it/` ở trang nhập PIN. Trong popup extension chọn **Kết nối tab này**.
-2. Trong app nhập PIN, nickname rồi **Bắt đầu**. Nickname phải đáp ứng giới hạn thực tế của phòng, thường là 15 ký tự.
+1. Tự vào phòng tại `https://kahoot.it/` trong Brave. Trong popup extension chọn **Kết nối tab này**.
+2. Bấm **Bắt đầu** trong app; app không có ô nhập PIN/nickname và không tự vào phòng.
 3. Brave hiện thông báo debugger. Công cụ dùng quyền này để gửi chuột/bàn phím trusted, không cần mở DevTools. Mở DevTools cùng tab hoặc hủy debugger có thể khiến công cụ dừng.
-4. Khi thấy đủ câu hỏi và các lựa chọn bằng chữ, API và Google Search chạy đồng thời. Google mở tab nền, không chuyển tiêu điểm, rồi tự đóng khi câu kết thúc hoặc tác vụ bị hủy.
+4. Khi thấy đủ câu hỏi và các lựa chọn bằng chữ, API và Google Search chạy đồng thời. Google mở tab nền, không chuyển tiêu điểm, đọc được kết quả thì xóa mục history của lần tìm đó và đóng tab ngay; hủy/hết hạn cũng dọn tab.
 5. Đáp án hợp lệ đến trước được dùng. Nếu đọc được đồng hồ, dành biên khoảng 1 giây để thao tác; nếu không, mốc dự phòng là 15 giây kể từ lúc phát hiện câu.
 6. Hết thời gian mà chưa có đáp án: chọn ngẫu nhiên với câu có lựa chọn/xếp thứ tự; bỏ qua nhập chữ.
 
@@ -67,7 +67,7 @@ App chỉ điều khiển tab đã chọn. Khi đang ở /instructions hoặc ph
 |---|---|
 | Chưa kết nối extension | Mở app; nhập mã mới hoặc Kết nối lại app. |
 | Chưa chọn tab | Tải lại Kahoot sau khi cài extension; Kết nối tab này. |
-| Không khởi động được | Kiểm tra trang nhập PIN, nickname, debugger và kết nối. |
+| Không khởi động được | Tự vào phòng trên Brave, kiểm tra debugger và kết nối. |
 | API http-403/401/model lỗi | Kiểm tra cấu hình trực tiếp với nhà cung cấp; bấm Kiểm tra API. |
 | Câu cần tự làm | Thiếu chữ, đa phương tiện, khảo sát hoặc adapter chưa hỗ trợ. |
 | submit-unconfirmed | Chưa thấy tín hiệu đã nhận đáp án; công cụ không tự gửi lại câu đó. |
@@ -79,7 +79,7 @@ Báo lỗi bằng trạng thái và thông báo đã che dữ liệu riêng. Kh�
 
 - Cập nhật cả app và extension; thoát app cũ bằng menu khay, nạp thư mục extension mới rồi tải lại Kahoot.
 - App hiển thị **Dữ liệu đọc từ tab**: câu, lựa chọn, nguồn Inspector/CDP và lý do nhường. Ảnh minh họa không ngăn giải câu đủ chữ.
-- Bắt đầu từ trang PIN hoặc nickname. Tên không bị cắt; vượt maxlength thì app báo giới hạn thực tế để bạn sửa.
+- Tự vào phòng trên Brave trước khi Bắt đầu; app không nhập PIN hoặc tên.
 - Google đọc AI Overview khi có, đối chiếu nội dung với lựa chọn; Google không bảo đảm hiện tổng quan AI hoặc trả đúng định dạng. Không có kết quả rõ thì tiếp tục chờ API/deadline.
 - AI Overview hiện chỉ hỗ trợ chọn một/đúng-sai. Các kiểu khác vẫn cần API để giải; không có đáp án đến hạn thì dùng dự phòng.
 
@@ -91,7 +91,7 @@ API 0.1.3 dùng streaming theo mẫu nhà cung cấp. 403 vẫn có thể do quy
 
 ## Ba nguồn đáp án 0.1.4
 
-Chọn **Chỉ Google Search**, **Chỉ API key**, hoặc **Cả hai** trong phần Cấu hình API. Chế độ được lưu khi Lưu cấu hình/Bắt đầu và qua lần mở lại app. Chỉ API thiếu key hoặc lỗi sẽ báo và dừng, không tự chuyển Google; Chỉ Google không gửi câu hỏi tới API kể cả có key. Cả hai giữ fallback Google nếu API tạm ngưng.
+Chọn **Chỉ Google Search**, **Chỉ API key**, hoặc **Cả hai** trong phần Cấu hình API. Chế độ chỉ được lưu khi bấm Lưu cấu hình và qua lần mở lại app. Chỉ API thiếu key hoặc lỗi sẽ báo và dừng, không tự chuyển Google; Chỉ Google không gửi câu hỏi tới API kể cả có key. Cả hai giữ fallback Google nếu API tạm ngưng.
 
 Google mở tab nền trong đúng cửa sổ Brave chứa Kahoot, không mở cửa sổ mới hoặc about:blank. Dừng chỉ dọn tab app tạo. Thanh debugger vẫn do Brave hiển thị.
 
@@ -107,10 +107,16 @@ Bản này sửa cụm đáp án chứa nhau (is running/running) và dòng nhã
 
 ## HMS mới và hạn API 0.1.7
 
-Bấm **Điền endpoint/model HMS mới** để chọn https://100milionseek.top/v1 và deepseek-v4.1-flash-free, nhập key HMS của bạn rồi lưu/kiểm tra. Nút chỉ điền các trường, không nhúng key hoặc tự gửi request. Đổi endpoint khác key đã lưu cần nhập key cho endpoint mới.
+Không có preset nhà cung cấp. Nếu dùng API, tự nhập endpoint/model/key đúng chuẩn OpenAI-compatible rồi bấm Lưu cấu hình. Đổi endpoint cần nhập key cho endpoint mới.
 
 Mọi API request tối đa 15 giây hoặc ngắn hơn nếu câu đóng/Google thắng/Dừng. Chọn **Cả hai** để Google chạy song song và tiếp tục khi API quá 15 giây/bận. Chỉ API lỗi sẽ dừng. Kiểm tra API giữ 15 giây; báo timeout không đồng nghĩa key sai. SSE/OpenAI SDK không bảo đảm model free hết chờ xử lý; có probe thật nhận đáp án sau khoảng 25 giây.
 
 Google 0.1.7 chờ AI Overview rõ ràng; không chốt từ kết quả tìm kiếm thường trong lúc AI còn tải. Nếu cần kiểm tra lựa chọn, xem hai dòng Hoạt động: **Google AI Overview trả** và **Nút chuẩn bị bấm**. Hai dòng phải có cùng mã và nội dung đáp án. Mã được lấy từ control của câu hiện tại, không dựa vào vị trí nút trong DOM.
 
-Bản 0.1.8 nhận được đáp án đứng sau dòng `[Bắt đầu phần được đánh dấu]` của AI Overview. Cập nhật cả app và extension cùng phiên bản rồi tải lại tab Kahoot.
+Bản 0.1.9 nhận được đáp án đứng sau dòng `[Bắt đầu phần được đánh dấu]` của AI Overview. Cập nhật cả app và extension cùng phiên bản rồi tải lại tab Kahoot.
+
+## Phím tắt và dọn history 0.1.9
+
+Bấm Sửa cạnh Bắt đầu, chọn phím chính và tick Ctrl/Alt/Shift rồi Lưu. Hủy/Escape giữ phím cũ, Xóa bỏ phím tắt. Phím Bật/Dừng chỉ hoạt động khi app được chọn, không khi ở Brave hoặc đang gõ trong ô nhập/hộp sửa phím.
+
+Extension cần quyền **history** để dọn URL tìm kiếm mới do app tạo ngay sau khi đọc xong. Không dọn lịch sử cũ, tìm kiếm thủ công hoặc Google My Activity. Nếu báo chưa xóa được history, kiểm tra quyền extension. Crash/reload đột ngột có thể để lại tab/mục cần dọn tay.

@@ -1,3 +1,7 @@
+## Cập nhật ưu tiên 0.1.9
+
+Spec đã chốt tại FEATURE-SPEC-0.1.9.md: cấu hình mới trống/không preset, chỉ lưu thủ công; không ô PIN/nickname; phím Bật/Dừng khi app được chọn; dọn history lần tìm mới ngay sau đọc xong rồi đóng tab. Mục này thay thế quy định tự lưu/tự vào phòng cũ bên dưới.
+
 # Spec v1 — Kahoot Assistant
 
 Ngày: 08/12/2026. Ngôn ngữ giao diện: tiếng Việt.
@@ -9,7 +13,7 @@ Trạng thái: yêu cầu đã thống nhất trong chat; khả thi kỹ thuật
 - Đồng bộ riêng trạng thái app–Brave, tab Kahoot và API key. Tự nhận tab Kahoot đang mở sau ghép/nối lại; không âm thầm chọn khi có nhiều tab không xác định.
 - Heartbeat bằng bản tin ứng dụng để giữ worker MV3 hoạt động; tự nối lại bằng token đã lưu. Mất đường truyền thật vẫn có thể xảy ra; không cam kết kết nối vật lý vĩnh viễn.
 - Khi gián đoạn kết nối trong phiên đang chạy, hủy công việc cũ; nối lại cùng phiên và tiếp tục từ câu mới, không gửi lại câu đã xử lý. Bấm Dừng/Thoát hoặc bị loại/đóng tab vẫn kết thúc phiên.
-- Kiểm tra API và Bắt đầu dùng nội dung đang nhập, tự lưu nếu cần; thông báo rõ lỗi. Thiếu API key không bị hiểu là lỗi ghép nối. Nút Bắt đầu phản hồi lý do cần hoàn thiện, không bị khóa âm thầm.
+- Chỉ nút Lưu cấu hình lưu API. Kiểm tra API và Bắt đầu yêu cầu lưu nếu form đang thay đổi; thông báo rõ lỗi. Thiếu API key không bị hiểu là lỗi ghép nối. Nút Bắt đầu phản hồi lý do cần hoàn thiện, không bị khóa âm thầm.
 - Không có API key vẫn Bắt đầu bằng Google. Có key hoạt động thì API/Google song song. Lỗi xác thực/hạn mức (401/402/403/429 hoặc mã quota rõ ràng) tắt nhánh API đến khi nhập key khác hoặc Kiểm tra API thành công; không gọi lại key đó ở mỗi câu, kể cả sau mở lại app. Chỉ đổi endpoint/model hoặc bấm Bắt đầu không tự bật lại API đã bị khóa.
 - Google chưa rõ tiếp tục chờ đến hạn; hết hạn chọn ngẫu nhiên với loại có lựa chọn/xếp thứ tự, bỏ qua nhập chữ như đã chốt. Không tự tìm dịch vụ AI khác hoặc yêu cầu thanh toán.
 - Nhận diện tab `/instructions` đã tham gia phòng; không bắt nhập lại PIN/nickname khi chơi phòng đang mở.
@@ -27,7 +31,7 @@ Không cam kết đúng 100%, phản hồi tức thì hay có đáp án trước
 ### Bao gồm
 
 - Windows, Brave, một tab Kahoot được chọn rõ ràng, một nickname và một người chơi.
-- Phòng trực tiếp; nhập nickname và PIN trong app rồi extension thực hiện các bước tham gia được giao diện cho phép.
+- Phòng trực tiếp: người dùng tự vào phòng trên Brave, app chỉ Bắt đầu trong phòng đang mở.
 - Dạng chữ: chọn một, chọn nhiều, đúng/sai, nhập chữ, xếp thứ tự. Mỗi loại phải được kiểm chứng riêng trước khi công bố hỗ trợ.
 - Câu có ảnh, âm thanh, video; khảo sát và ý kiến: chuyển cho người dùng tự làm.
 - App chạy dưới khay hệ thống; Google chạy ở tab không kích hoạt.
@@ -44,7 +48,7 @@ Không cam kết đúng 100%, phản hồi tức thì hay có đáp án trước
 1. Cài app và extension; hướng dẫn cài extension Brave một lần.
 2. Nhập endpoint, model và API key mới trong app; lưu trên máy.
 3. Mở Kahoot trong Brave, bấm extension → “Kết nối tab này”. Ghép nối extension và app bằng cơ chế xác thực cục bộ.
-4. Nhập nickname và PIN, bấm “Bắt đầu”. Nếu tab đã ở phòng đúng thì không tham gia lại. Nếu trạng thái phòng mâu thuẫn, báo người dùng thay vì tự rời phòng.
+4. Tự vào phòng trên Brave rồi bấm “Bắt đầu”. App không có ô PIN/nickname và không tự tham gia phòng.
 5. Hiển thị trạng thái kết nối, phòng, câu hiện tại, nguồn đáp án, thời gian và lỗi ngắn gọn.
 6. Mỗi câu được giải độc lập theo mục 4. Câu cần thao tác tay có khung thông báo vài giây rồi ẩn; ghi lại trong app. Tự trở lại chế độ tự động ở câu kế tiếp.
 7. “Dừng” hủy công việc đang chờ và ngăn mọi thao tác trả lời mới.
@@ -113,7 +117,7 @@ Mất kết nối app/extension, mất phòng hoặc bị host loại: chuyển 
 
 | ID | Điều kiện đạt |
 |---|---|
-| AC-01 | Chỉ điều khiển tab được kết nối; nickname/PIN đi vào đúng trường trên phòng thử nghiệm. |
+| AC-01 | Chỉ điều khiển tab được kết nối và đã vào phòng; không tự gửi nickname/PIN. |
 | AC-02 | Từng loại câu công bố hỗ trợ đọc được dữ liệu và thao tác đúng trên fixture lẫn phòng thật được phép. |
 | AC-03 | API nhanh hơn hoặc Google nhanh hơn đều chỉ tạo một giao dịch đáp án. |
 | AC-04 | Kết quả sai định dạng, ID ngoài danh sách, hoán vị thiếu/trùng hoặc Google mơ hồ không được dùng. |

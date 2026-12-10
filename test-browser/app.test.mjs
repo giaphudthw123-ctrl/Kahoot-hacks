@@ -35,11 +35,19 @@ test('Electron UI: preload, state, config validation, code rotation and hide-on-
     await page.waitForFunction(mode=>document.querySelector('#answer-mode').value===mode&&!document.querySelector('#answer-mode').dataset.dirty,mode);
     assert.equal((await page.evaluate(()=>window.kahootApp.state())).value.config.answerMode,mode);
   }
-  await page.locator('#endpoint').fill('https://example.test/v1');
-  await page.locator('#model').fill('different-model');
-  await page.locator('#hms-preset').click();
-  assert.equal(await page.locator('#endpoint').inputValue(),'https://100milionseek.top/v1');
-  assert.equal(await page.locator('#model').inputValue(),'deepseek-v4.1-flash-free');
+  assert.equal(await page.locator('#endpoint').inputValue(),'');
+  assert.equal(await page.locator('#model').inputValue(),'');
+  assert.equal(await page.locator('#hms-preset').count(),0);
+  await page.locator('#edit-hotkey').click();
+  await page.locator('#hotkey-key').press('K');await page.locator('#hotkey-ctrl').check();
+  await page.locator('#save-hotkey').click();
+  await page.waitForFunction(()=>!document.querySelector('#hotkey-dialog').open);
+  assert.match(await page.locator('#hotkey-label').textContent(),/Ctrl \+ K/);
+  await page.locator('#edit-hotkey').click();await page.locator('#hotkey-key').press('J');await page.locator('#cancel-hotkey').click();
+  assert.match(await page.locator('#hotkey-label').textContent(),/Ctrl \+ K/);
+  const draft=await page.evaluate(()=>window.kahootApp.testApi({endpoint:'https://example.test/v1',model:'draft',apiKey:'',answerMode:'both'}));
+  assert.equal(draft.ok,false);assert.match(draft.error,/Lưu cấu hình/);
+  assert.equal((await page.evaluate(()=>window.kahootApp.state())).value.config.endpoint,'');
   const first = await page.locator('#pair-code').textContent();
   await page.locator('#refresh').click();
   await page.waitForFunction(first => document.querySelector('#pair-code').textContent !== first, first);
@@ -61,12 +69,12 @@ test('Electron UI: preload, state, config validation, code rotation and hide-on-
   await new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
   ws.send(JSON.stringify({ type: 'auth', code }));
   await page.waitForFunction(() => document.querySelector('#connection-tab').textContent.includes('đã ở trong phòng'));
-  assert.equal(await page.locator('#pin').getAttribute('required'), null);
+  assert.equal(await page.locator('#pin').count(),0);assert.equal(await page.locator('#nickname').count(),0);
   // Test API reads the CURRENT form; blank key gives a Google-only explanation, not invalid-endpoint.
   await page.locator('#test-api').click();
   await page.waitForFunction(() => document.querySelector('#error').textContent.includes('vẫn có thể Bắt đầu bằng Google'));
   assert.doesNotMatch(await page.locator('#error').textContent(), /invalid-endpoint/);
-  await page.locator('#start').click();
+  await page.locator('#edit-hotkey').focus();await page.keyboard.press('Control+k');
   await page.waitForFunction(() => document.querySelector('#running').textContent === 'Đang chạy');
   assert.match(await page.locator('#message').textContent(), /bằng Google/);
   const now=Date.now();
@@ -78,7 +86,7 @@ test('Electron UI: preload, state, config validation, code rotation and hide-on-
   await page.waitForFunction(()=>document.querySelector('#read-question').textContent==='');
   assert.equal(await page.locator('#attempt-question').textContent(),'Evidence remains after result');
   assert.match(await page.locator('#attempt-result').textContent(),/Kahoot đã đóng câu/);
-  await page.locator('#stop').click();
+  await page.keyboard.press('Control+k');
   await page.waitForFunction(() => document.querySelector('#running').textContent === 'Đã dừng');
   assert.equal(ws.readyState, WebSocket.OPEN);
 
