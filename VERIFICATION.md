@@ -1,6 +1,6 @@
 # Kiểm chứng 0.1.10 — Playwright
 
-90 unit/integration tests đạt. Browser fixture mới dùng Playwright thật/Chromium, không chrome.debugger extension: ariaSnapshot có câu; Google reader/matcher cho cả 5 dạng; trusted mouse/input/keyboard gửi đúng single/boolean/multiple/text/order; B được bấm đúng khi đảo DOM; manual/stale/Stop đang chờ actionability không gửi; resume cùng câu không giải lại; consent/CAPTCHA fixture trả blocked và đóng tab search.
+91 unit/integration tests đạt. Migration xóa endpoint/model cũ một lần; Windows native/packaged thêm fixture vault cũ để xác minh hai ô trống, pairing/key giữ, rồi nhập/lưu mới và restart vẫn giữ.  Browser fixture mới dùng Playwright thật/Chromium, không chrome.debugger extension: ariaSnapshot có câu; Google reader/matcher cho cả 5 dạng; trusted mouse/input/keyboard gửi đúng single/boolean/multiple/text/order; B được bấm đúng khi đảo DOM; manual/stale/Stop đang chờ actionability không gửi; resume cùng câu không giải lại; consent/CAPTCHA fixture trả blocked và đóng tab search.
 
 Unit thêm route tách peer, phát hiện Brave cài chuẩn, parser Google nhiều nhãn/thứ tự/chữ và dữ liệu mơ hồ. App UI chọn chế độ và quay lại Extension. Windows native/packaged thêm kiểm tra UI và runtime dependency, phải đối chiếu run 0.1.10.
 

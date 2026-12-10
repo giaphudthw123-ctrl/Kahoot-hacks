@@ -133,3 +133,5 @@ Extension cần quyền **history** để dọn URL tìm kiếm mới do app t�
 Không dùng chrome.debugger của extension trong chế độ thử, nên không tạo thanh debugger của extension. Brave có thể vẫn hiện thông báo tự động hóa riêng. Tab Google có thể giành tiêu điểm thoáng qua khi tạo; app đưa tab Kahoot trở lại trước mặt. Google chạy có giao diện trong bước thử này, CAPTCHA/consent bị chặn thì dừng nhánh đó, không vượt chặn. Trình duyệt thử không dùng profile history thường; chưa tích hợp dọn history của một profile Brave bền vững.
 
 Bằng chứng tự động hiện tại dùng Chromium và DOM fixture có handler kiểm tra input trusted, không phải phòng Kahoot thật trên Brave của bạn. Chỉ coi kết quả tại máy bạn là nghiệm thu tương thích live.
+
+Cập nhật 0.1.10 xóa endpoint/model đã lưu từ các bản cũ một lần, chuyển Chỉ Google. Ghép nối và key mã hóa vẫn giữ. Muốn dùng API, tự nhập endpoint/model và key cho endpoint đó rồi bấm Lưu; các giá trị mới không bị xóa ở lần mở sau.

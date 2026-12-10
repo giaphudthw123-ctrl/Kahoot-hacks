@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, safeStorage, scre
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { migrateProviderFields } from './config-migration.mjs';
 import { normalizeHotkey } from './hotkey.mjs';
 import { PlaywrightBridge } from '../browser/playwright-bridge.mjs';
 import { BrowserRouter } from '../browser/router.mjs';
@@ -64,6 +65,7 @@ function emit() {
 }
 async function boot() {
   await load();
+  saved = migrateProviderFields(saved);
   try { configuredHotkey = normalizeHotkey(JSON.parse(await fs.readFile(path.join(app.getPath('userData'),'hotkey.json'),'utf8'))); } catch { configuredHotkey = null; }
   bridge = new Bridge({ pairing: saved.pairing, pairingCode: saved.pairingCode, savePairing: async pairing => {
     const previous = saved; saved = { ...saved, pairing };

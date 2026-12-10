@@ -157,6 +157,20 @@ test('Windows desktop: unsaved API form, encrypted persistence, answers, reconne
     assert.equal(vault.includes(dummyKey), false);
     assert.equal(vault.includes(code), false);
     assert.equal(typeof JSON.parse(vault).encrypted, 'string');
+    const legacyVault=await application.evaluate(({safeStorage},vault)=>{
+      const raw=JSON.parse(vault),config=JSON.parse(safeStorage.decryptString(Buffer.from(raw.encrypted,'base64')));
+      delete config.providerFieldsResetV110;config.endpoint='https://legacy.example.test/v1';config.model='legacy';config.answerMode='both';
+      return JSON.stringify({version:1,encrypted:safeStorage.encryptString(JSON.stringify(config)).toString('base64')});
+    },vault);
+    peer.close();await application.close();application=null;
+    await fs.writeFile(path.join(profile,'vault.json'),legacyVault);
+    page=await launch();state=await readState(page);
+    assert.equal(state.config.endpoint,'');assert.equal(state.config.model,'');assert.equal(state.config.answerMode,'google');assert.equal(state.config.hasKey,true);assert.equal(state.pairingCode,code);
+    const explicit=await page.evaluate(key=>window.kahootApp.save({endpoint:'https://explicit.example.test/v1',model:'explicit',apiKey:key,answerMode:'google'}),dummyKey);
+    assert.equal(explicit.ok,true);
+    await application.close();application=null;page=await launch();state=await readState(page);
+    assert.equal(state.config.endpoint,'https://explicit.example.test/v1');assert.equal(state.config.model,'explicit');
+    await page.evaluate(key=>window.kahootApp.save({endpoint:'',model:'',apiKey:key,answerMode:'google'}),dummyKey);
     // Native close/hide behavior; clicking the Windows shell tray itself is not simulated.
     await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => w.webContents.getURL().endsWith('/index.html')).close());
     assert.equal(await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => w.webContents.getURL().endsWith('/index.html')).isVisible()), false);
@@ -167,7 +181,7 @@ test('Windows desktop: unsaved API form, encrypted persistence, answers, reconne
       platform: process.platform, packaged: Boolean(process.env.KAHOOT_ELECTRON_PATH), status: 'passed',
       real: ['Electron Windows process', 'UI/preload/IPC', 'Windows safeStorage encrypt/decrypt after restart', 'clipboard', 'WebSocket bridge', 'main-process provider/arbiter'],
       fixtures: ['API responses', 'extension protocol peer', 'question snapshots', 'Google answer candidates'],
-      checked: ['playwright mode UI and runtime dependency', 'explicit save required', 'hotkey persistence', 'fixed code after process restart', 'Start in lobby without PIN', 'API answer', 'resume without duplicate', 'quota fallback', 'quota persistence', 'manual API re-enable', 'answer mode persistence', 'last attempt retained', 'endpoint key binding', 'close hides window'],
+      checked: ['legacy provider fields cleared once', 'later explicit provider save survives restart', 'playwright mode UI and runtime dependency', 'explicit save required', 'hotkey persistence', 'fixed code after process restart', 'Start in lobby without PIN', 'API answer', 'resume without duplicate', 'quota fallback', 'quota persistence', 'manual API re-enable', 'answer mode persistence', 'last attempt retained', 'endpoint key binding', 'close hides window'],
       unverified: ['Brave MV3 extension installed on a user computer', 'real Kahoot room DOM', 'live Google Search', 'live user API', 'clicking Windows shell tray menu'],
     }, null, 2));
   });

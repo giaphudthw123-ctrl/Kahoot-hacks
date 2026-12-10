@@ -1,11 +1,12 @@
 # Kahoot Assistant 0.1.10 — Thử Playwright + snapshot
 
+- Khi cập nhật, xóa endpoint/model cũ một lần và chuyển Chỉ Google; giữ ghép nối/key mã hóa. Giá trị tự nhập/Lưu sau đó vẫn giữ qua restart.
 - Thêm chế độ Playwright riêng trong app, có nút Mở/Đóng Brave thử. Mặc định vẫn Extension, chỉ đổi khi Dừng.
 - Brave phiên riêng có giao diện, tự vào phòng; không dùng profile/cookie cá nhân và không gắn chrome.debugger của extension. Brave vẫn có thể hiện thông báo tự động hóa riêng.
 - Đọc DOM + ariaSnapshot, gửi đủ 5 dạng chữ: chọn một, đúng/sai, chọn nhiều, nhập chữ và xếp thứ tự. Giữ API tối đa 15 giây và nhánh Google song song; Google có parser riêng cho nhiều nhãn/thứ tự/nội dung ngắn.
 - Kiểm tra control/câu hiện tại, manual/Stop, không gửi trùng sau resume. CAPTCHA/consent báo blocked.
 
-90 unit/integration tests và browser/UI fixtures đã đạt. Windows native/packaged phải đạt trước phát hành. Thử thực bằng Chromium trên fixture, chưa nghiệm thu live Brave/Kahoot/Google hoặc vị trí tiêu điểm thực tế trên máy người dùng. Google vẫn có giao diện, có thể chuyển tiêu điểm thoáng qua khi mở tab.
+91 unit/integration tests và browser/UI fixtures đã đạt. Windows native/packaged phải đạt trước phát hành. Thử thực bằng Chromium trên fixture, chưa nghiệm thu live Brave/Kahoot/Google hoặc vị trí tiêu điểm thực tế trên máy người dùng. Google vẫn có giao diện, có thể chuyển tiêu điểm thoáng qua khi mở tab.
 
 Cập nhật cả app và extension **0.1.10** nếu vẫn dùng chế độ Extension. Muốn thử: chọn Playwright → Mở Brave thử → tự vào phòng → Bắt đầu. Plan chi tiết: PLAYWRIGHT-PLAN.md.
 
