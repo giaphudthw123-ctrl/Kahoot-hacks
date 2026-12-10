@@ -137,6 +137,10 @@ test('Windows desktop: unsaved API form, encrypted persistence, answers, reconne
     await page.waitForFunction(() => document.querySelector('#error').textContent.includes('Đáp án câu mẫu đúng'));
     assert.equal((await readState(page)).apiBlocked, null);
 
+    const switched=await page.evaluate(()=>window.kahootApp.save({endpoint:'https://other.example.test/v1',model:'fixture-model',apiKey:'',answerMode:'google'}));
+    assert.equal(switched.ok,false);assert.match(switched.error,/Endpoint đã đổi/);
+    assert.equal((await readState(page)).config.endpoint,'https://api.example.test/custom/v1');
+
     const vault = await fs.readFile(path.join(profile, 'vault.json'), 'utf8');
     assert.equal(vault.includes(dummyKey), false);
     assert.equal(vault.includes(code), false);
@@ -151,7 +155,7 @@ test('Windows desktop: unsaved API form, encrypted persistence, answers, reconne
       platform: process.platform, packaged: Boolean(process.env.KAHOOT_ELECTRON_PATH), status: 'passed',
       real: ['Electron Windows process', 'UI/preload/IPC', 'Windows safeStorage encrypt/decrypt after restart', 'clipboard', 'WebSocket bridge', 'main-process provider/arbiter'],
       fixtures: ['API responses', 'extension protocol peer', 'question snapshots', 'Google answer candidates'],
-      checked: ['current unsaved config', 'fixed code after process restart', 'Start in lobby without PIN', 'API answer', 'resume without duplicate', 'quota fallback', 'quota persistence', 'manual API re-enable', 'answer mode persistence', 'last attempt retained', 'close hides window'],
+      checked: ['current unsaved config', 'fixed code after process restart', 'Start in lobby without PIN', 'API answer', 'resume without duplicate', 'quota fallback', 'quota persistence', 'manual API re-enable', 'answer mode persistence', 'last attempt retained', 'endpoint key binding', 'close hides window'],
       unverified: ['Brave MV3 extension installed on a user computer', 'real Kahoot room DOM', 'live Google Search', 'live user API', 'clicking Windows shell tray menu'],
     }, null, 2));
   });

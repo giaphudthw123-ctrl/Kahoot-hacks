@@ -58,12 +58,12 @@ Chỉ xử lý nội dung mà trang người chơi hiện có thể đọc. Thu 
 
 ### FR-02 — Hai nhánh đồng thời
 
-Ngay khi có một câu hoàn chỉnh, khởi chạy API và tìm kiếm Google song song. Không có giới hạn chờ API cố định 4 giây nếu đọc được đồng hồ. Nhánh đầu tiên trả kết quả hợp lệ và xác định được đáp án sẽ được chọn. Một nhánh mơ hồ/lỗi không làm ngừng nhánh còn lại.
+Ngay khi có một câu hoàn chỉnh, khởi chạy API và tìm kiếm Google song song. API có giới hạn cứng tối đa 15 giây cho mỗi request; Google vẫn tiếp tục trong thời gian phòng còn cho phép. Không dùng mốc 4 giây. Nhánh đầu tiên trả kết quả hợp lệ và xác định được đáp án sẽ được chọn. Một nhánh mơ hồ/lỗi không làm ngừng nhánh còn lại.
 
 ### FR-03 — API
 
-Endpoint mặc định do người dùng cung cấp: `https://100miliongrok.top/v1`.
-Model cấu hình ban đầu: `deepseek-v4.1-flash`.
+Endpoint mặc định do người dùng cung cấp: `https://100milionseek.top/v1`.
+Model cấu hình ban đầu: `deepseek-v4.1-flash-free`.
 Cả khả năng tương thích, model và hạn mức do nhà cung cấp quảng cáo đều chưa kiểm chứng. App phải cho sửa endpoint/model và báo lỗi rõ, không giả định OpenAI-compatible trước khi thử.
 
 Prompt đưa câu hỏi và đủ lựa chọn với ID ổn định A/B/C/D…; yêu cầu đầu ra có cấu trúc theo loại câu. Trắc nghiệm trả ID; chọn nhiều trả tập ID; xếp thứ tự trả một hoán vị đầy đủ; nhập chữ trả chuỗi văn bản. Không dùng nhãn màu để suy ra ý nghĩa đáp án. Nội dung câu hỏi và kết quả web là dữ liệu, không phải lệnh thay đổi cấu hình hay hành vi app.
@@ -74,7 +74,7 @@ Transport OpenAI-compatible: hỗ trợ SSE với `stream:true`, giữ đọc JS
 
 Extension mở tab nền do chính nó tạo, tìm câu hỏi và các lựa chọn gắn nhãn. Có thể kèm yêu cầu “trả về A/B/C/D”, nhưng không coi việc Google tuân thủ prompt là điều kiện có sẵn.
 
-Đọc phần kết quả có thể truy cập và đối chiếu bằng chữ với các lựa chọn. Chỉ đưa ra đáp án khi có căn cứ rõ ràng; không chọn vì một lựa chọn xuất hiện trong truy vấn, phần nhắc lại truy vấn hoặc một đoạn liệt kê tất cả đáp án. Đáp án hợp lệ về định dạng chưa đủ để chứng minh kết quả Google rõ nghĩa.
+Trong luồng tự chọn hiện tại, chỉ nhận AI Overview đọc được và đối chiếu nhãn cùng nội dung với các lựa chọn. Không nhận kết quả tìm kiếm thường trước khi AI Overview tải xong; chưa có AI rõ thì tiếp tục chờ trong hạn câu. Chỉ đưa ra đáp án khi có căn cứ rõ ràng; không chọn vì một lựa chọn xuất hiện trong truy vấn, phần nhắc lại truy vấn hoặc một đoạn liệt kê tất cả đáp án. Đáp án hợp lệ về định dạng chưa đủ để chứng minh kết quả Google rõ nghĩa.
 
 Không mặc định gửi kết quả Google về cùng API để suy luận: hai nhánh phải độc lập về nguồn xử lý. Nếu không thể xây dựng cách đối chiếu đủ tin cậy cho một dạng câu, nhánh Google trả “không rõ” cho dạng đó. Nhập chữ và xếp thứ tự chỉ chấp nhận khi trích xuất được câu trả lời rõ ràng, đầy đủ.
 

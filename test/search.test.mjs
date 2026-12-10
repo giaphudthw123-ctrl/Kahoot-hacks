@@ -77,3 +77,10 @@ test('0.1.6 regression: bare emoji D label disambiguates is, cleaning from is cl
  assert.equal(matchEvidence(q,[{kind:'ai-overview',text:'Đáp án đúng là is cleaning'}]),null,'unlabeled identical normalized options remain ambiguous');
  assert.equal(matchEvidence(q,[{kind:'ai-overview',text:'✅ B. is, cleaning'}]),null,'wrong label/content must not be accepted');
 });
+
+test('0.1.7: exact markdown AI labels retain A and B, contradictory content is rejected',()=>{
+ assert.deepEqual(matchEvidence(musicQuestion(),[{kind:'ai-overview',text:'✅ **A. Does, listen**'}]),{ids:['A']});
+ const q=question({prompt:'5. The sun ______ in the east.',options:[{id:'A',text:'A. rise'},{id:'B',text:'B. rises'},{id:'C',text:'C. is rising'},{id:'D',text:'D. rising'}]});
+ assert.deepEqual(matchEvidence(q,[{kind:'ai-overview',text:'✅ **B. rises**'}]),{ids:['B']});
+ assert.equal(matchEvidence(q,[{kind:'ai-overview',text:'✅ **A. rises**'}]),null);
+});

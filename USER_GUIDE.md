@@ -1,8 +1,8 @@
-# Hướng dẫn dùng bản thử nghiệm 0.1.6
+# Hướng dẫn dùng bản thử nghiệm 0.1.7
 
 ## Cài trên Windows
 
-1. Giải nén toàn bộ `Kahoot-Assistant-0.1.6-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
+1. Giải nén toàn bộ `Kahoot-Assistant-0.1.7-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
 2. Mở `Kahoot Assistant.exe`. Không cần cài Node.js để dùng gói Windows.
 3. Mở Brave → `brave://extensions` → Developer mode → **Load unpacked** → chọn thư mục `extension` nằm cạnh exe.
 4. Tải lại tab Kahoot nếu đã mở trước khi cài extension.
@@ -104,3 +104,11 @@ Mục **Lần xử lý gần nhất** còn giữ dữ liệu sau màn kết qu�
 App và extension phải cùng 0.1.6; sau khi nạp extension mới phải reload Kahoot. App sẽ báo lỗi nếu khác phiên bản, không tự dùng bộ đọc cũ. Khi bộ đọc Google đã trả response, LastAttempt hiển thị thêm phiên bản bộ đọc và trạng thái đã/chưa khớp.
 
 Bản này sửa cụm đáp án chứa nhau (is running/running) và dòng nhãn trực tiếp như “✅ D. is, cleaning”. Không cần có câu “Đáp án đúng là”. Nếu Google trả nhãn/nội dung mâu thuẫn hoặc chưa đủ rõ thì vẫn chưa chọn từ Google.
+
+## HMS mới và hạn API 0.1.7
+
+Bấm **Điền endpoint/model HMS mới** để chọn https://100milionseek.top/v1 và deepseek-v4.1-flash-free, nhập key HMS của bạn rồi lưu/kiểm tra. Nút chỉ điền các trường, không nhúng key hoặc tự gửi request. Đổi endpoint khác key đã lưu cần nhập key cho endpoint mới.
+
+Mọi API request tối đa 15 giây hoặc ngắn hơn nếu câu đóng/Google thắng/Dừng. Chọn **Cả hai** để Google chạy song song và tiếp tục khi API quá 15 giây/bận. Chỉ API lỗi sẽ dừng. Kiểm tra API giữ 15 giây; báo timeout không đồng nghĩa key sai. SSE/OpenAI SDK không bảo đảm model free hết chờ xử lý; có probe thật nhận đáp án sau khoảng 25 giây.
+
+Google 0.1.7 chờ AI Overview rõ ràng; không chốt từ kết quả tìm kiếm thường trong lúc AI còn tải. Nếu cần kiểm tra lựa chọn, xem hai dòng Hoạt động: **Google AI Overview trả** và **Nút chuẩn bị bấm**. Hai dòng phải có cùng mã và nội dung đáp án. Mã được lấy từ control của câu hiện tại, không dựa vào vị trí nút trong DOM.

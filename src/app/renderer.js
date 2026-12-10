@@ -16,6 +16,7 @@ function render(state) {
   const mode = state.config.answerMode ?? 'both';
   if (!$('answer-mode').dataset.dirty) $('answer-mode').value = mode;
   $('answer-mode').disabled = state.running || state.reconnecting || busy;
+  $('hms-preset').disabled = state.running || state.reconnecting || busy;
   $('mode-detail').textContent = $('answer-mode').value === 'api' ? 'Chỉ gọi API. Thiếu key hoặc API lỗi: báo và dừng, không mở Google.' : $('answer-mode').value === 'google' ? 'Chỉ tìm Google; không gửi câu hỏi lên API.' : 'Hai nguồn chạy đồng thời; thiếu key hoặc API tạm ngưng thì dùng Google.';
   const parallel = mode === 'both' && state.config.hasKey && !state.apiBlocked;
   $('connection-api').textContent = mode === 'api' ? 'Đáp án: Chỉ API' : parallel ? 'Đáp án: API + Google' : 'Đáp án: Google';
@@ -72,6 +73,11 @@ async function sync() {
 $('answer-mode').addEventListener('change', () => { $('answer-mode').dataset.dirty = '1'; if (latest) render(latest); });
 for (const id of ['endpoint', 'model']) $(id).addEventListener('input', () => { $(id).dataset.dirty = '1'; });
 $('key').addEventListener('input', () => { if (latest) render(latest); });
+$('hms-preset').addEventListener('click', () => {
+  if (!latest?.apiPreset || latest.running || latest.reconnecting) return;
+  for (const id of ['endpoint','model']) { $(id).value = latest.apiPreset[id]; $(id).dataset.dirty = '1'; }
+  $('error').textContent = 'Đã điền endpoint/model HMS mới. Nhập key HMS của bạn rồi Lưu hoặc Kiểm tra API.';
+});
 $('config-form').addEventListener('submit', async event => {
   event.preventDefault();
   const result = await action(window.kahootApp.save(currentConfig()));

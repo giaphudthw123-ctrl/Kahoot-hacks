@@ -80,9 +80,9 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
   },{extensionId,urls});
   await page.addScriptTag({content:await fs.readFile('extension/content.js','utf8')});
   await page.waitForFunction(()=>window.__contentHandlers.length===1);
-  let googleBlocks=[{kind:'ai-overview',text:'Đáp án đúng là A. Does, listen.'}];
+  let googleBlocks=[{kind:'ai-overview',text:'✅ **A. Does, listen**'}];
   const searchTabs=[];
-  let googleReaderVersion='0.1.2', firstRead=true, googleInjections=0;
+  let googleReaderVersion='0.1.2', firstRead=true, googleInjections=0, earlySearchBlocks=null;
   const chrome = {
     runtime:{id:extensionId,getManifest:()=>({version:'0.1.2'}),onMessage:event()},
     storage:{ local:{get:async()=>storage,set:async value=>Object.assign(storage,value)},session:{get:async()=>({}),set:async()=>{}} },
@@ -90,12 +90,13 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
     windows:{create:async()=>{throw new Error('must not create a window');}},
     tabs:{ query:async()=>[{id:7,url:'https://kahoot.it/join',title:'Kahoot'}],get:async id=>({id,windowId:9,url:id===8?'https://www.google.com/search?q=fixture':'https://kahoot.it/join',title:'Fixture'}),
       create:async data=>{searchTabs.push(data);return {id:8};},
-      sendMessage:(_id,message)=>_id===8 ? (firstRead ? (firstRead=false,Promise.reject(new Error('Receiving end does not exist'))) : Promise.resolve({blocked:false,blocks:googleBlocks,readerVersion:googleReaderVersion})) : page.evaluate(({message,extensionId})=>new Promise(resolve=>window.__contentHandlers[0](message,{id:extensionId},resolve)),{message,extensionId}),
+      sendMessage:(_id,message)=>_id===8 ? (firstRead ? (firstRead=false,Promise.reject(new Error('Receiving end does not exist'))) : Promise.resolve({blocked:false,blocks:earlySearchBlocks ? (()=>{const blocks=earlySearchBlocks;earlySearchBlocks=null;return blocks;})() : googleBlocks,readerVersion:googleReaderVersion})) : page.evaluate(({message,extensionId})=>new Promise(resolve=>window.__contentHandlers[0](message,{id:extensionId},resolve)),{message,extensionId}),
       remove:async()=>{},onRemoved:ignoreEvent(),onUpdated:ignoreEvent() },
     debugger:{attach:async()=>{},detach:async()=>{},sendCommand:(_source,method,params)=>cdp.send(method,params),onDetach:ignoreEvent()},
     alarms:{create:async()=>{},onAlarm:ignoreEvent()},
   };
   const bridge = await new Bridge({port:0}).listen(); t.after(()=>bridge.close());
+  const mappingEvents=[];bridge.on('event',e=>{if(['search-evidence','choice-target'].includes(e.name))mappingEvents.push(e);});
   class Socket extends WebSocket { constructor(url) {super(url,{origin:`chrome-extension://${extensionId}`});} }
   const worker=startWorker(chrome,Socket,{bridgeUrl:`ws://127.0.0.1:${bridge.port}/bridge`}); t.after(()=>worker.dispose());
   await new Promise(resolve=>setTimeout(resolve,20));
@@ -161,6 +162,7 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
   const googleDocument=await browser.newPage();
   const readerSource=await fs.readFile('extension/google-reader.mjs','utf8');
   for(const item of [
+    {prompt:'5. The sun ______ in the east.',choices:['A. rise','B. rises','C. is rising','D. rising'],answer:'✅ **B. rises**',id:'B',index:1,early:[{kind:'direct',text:'The sun rise in the east.'}]},
     {prompt:'14. Look! The dog _____ after the cat!',choices:['A. run','B. runs','C. is running','D. running'],answer:'✅ Đáp án đúng là: C. is running',id:'C',index:2},
     {prompt:'16. She _____ not _____ her room at the moment.',choices:['A. clean','B. cleans','C. is cleaning','D. is, cleaning'],answer:'✅ D. is, cleaning',id:'D',index:3},
   ]) {
@@ -170,25 +172,30 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
       return import(`data:text/javascript;base64,${btoa(unescape(encodeURIComponent(source)))}`).then(reader=>{window.aiReader=reader;});
     },{answer:item.answer,source:readerSource});
     googleBlocks=(await googleDocument.evaluate(()=>window.aiReader.readSearchPage())).blocks;
+    earlySearchBlocks=item.early ?? null;
     const nextSnapshot=new Promise(resolve=>bridge.on('event',e=>{if(e.name==='snapshot'&&e.value.prompt===item.prompt)resolve(e.value);}));
     await page.evaluate(item=>{
       document.querySelectorAll('[data-functional-selector="answer-sent-feedback"]').forEach(n=>n.remove());window.setQuestion('single',15);
       document.querySelector('[data-functional-selector="block-title"]').textContent=item.prompt;
       const answers=document.querySelector('#answers');answers.innerHTML='';
-      item.choices.forEach((text,index)=>{
+      for (const index of [3,2,0,1]) {
+        const text=item.choices[index];
         const button=document.createElement('button');button.dataset.functionalSelector=`answer-${index}`;button.textContent=text;
         button.onclick=e=>{if(!e.isTrusted)return;window.regressionChoice=index;const feedback=document.createElement('p');feedback.dataset.functionalSelector='answer-sent-feedback';feedback.textContent='Answer sent';document.body.append(feedback);};answers.append(button);
-      });
+      }
     },item);
     const currentQuestion=await nextSnapshot;
     const googleAnswer=await bridge.request('search',currentQuestion);assert.deepEqual(googleAnswer,{ids:[item.id]});
     await bridge.request('submit',{sessionId:'nickname-only',questionId:currentQuestion.questionId,transactionId:`regression-${item.id}`,answer:googleAnswer});
     assert.equal(await page.evaluate(()=>window.regressionChoice),item.index);
+    const evidence=mappingEvents.findLast(e=>e.name==='search-evidence'&&e.value.questionId===currentQuestion.questionId).value;
+    const target=mappingEvents.findLast(e=>e.name==='choice-target'&&e.value.questionId===currentQuestion.questionId).value;
+    assert.deepEqual(evidence.ids,[item.id]);assert.equal(target.id,item.id);assert.equal(target.text,item.choices[item.index]);
   }
   await googleDocument.close();
   assert.equal(googleInjections,1,'missing receiver triggers one Google script injection');
   googleReaderVersion='0.1.0';
   await assert.rejects(bridge.request('search',negative),/google-reader-outdated/);
-  assert.equal(searchTabs.length,5);for(const tab of searchTabs){assert.equal(tab.windowId,9);assert.equal(tab.openerTabId,7);assert.equal(tab.active,false);assert.notEqual(tab.url,'about:blank');}
+  assert.equal(searchTabs.length,6);for(const tab of searchTabs){assert.equal(tab.windowId,9);assert.equal(tab.openerTabId,7);assert.equal(tab.active,false);assert.notEqual(tab.url,'about:blank');}
   await bridge.request('stop');
 });

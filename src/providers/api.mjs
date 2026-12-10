@@ -1,5 +1,9 @@
 import { isSolvable, validateAnswer } from '../core/answers.mjs';
 
+export const DEFAULT_API_ENDPOINT = 'https://100milionseek.top/v1';
+export const DEFAULT_API_MODEL = 'deepseek-v4.1-flash-free';
+export const API_TIMEOUT_MS = 15000;
+
 export class ProviderError extends Error {
   constructor(code) { super(code); this.name = 'ProviderError'; this.code = code; }
 }
@@ -58,10 +62,11 @@ function serverError(body) {
   if (['insufficient_quota', 'quota_exceeded', 'insufficient_balance'].includes(code)) return 'quota-exceeded';
   if (code === 'invalid_api_key') return 'invalid-api-key';
   if (['model_not_found', 'model_not_allowed', 'model_access_denied'].includes(code)) return 'model-access-denied';
+  if (['upstream_busy', 'server_overloaded', 'overloaded', 'temporarily_unavailable'].includes(code)) return 'service-busy';
   return null;
 }
 
-async function readStreamingCompletion(response, signal) {
+async function readStreamingCompletion(response, signal, notify) {
   const reader = response.body?.getReader();
   if (!reader) throw new ProviderError('invalid-response');
   const decoder = new TextDecoder();
@@ -75,7 +80,10 @@ async function readStreamingCompletion(response, signal) {
     if (error) throw new ProviderError(error);
     if (chunk.error) throw new ProviderError('invalid-response');
     const choice = chunk.choices?.find(choice => choice.index == null || choice.index === 0);
-    if (typeof choice?.delta?.content === 'string') content += choice.delta.content;
+    if (typeof choice?.delta?.content === 'string') {
+      if (!content && choice.delta.content) notify('receiving');
+      content += choice.delta.content;
+    }
     // reasoning_content is not an answer. Wait for the final content/finish event.
     if (choice?.finish_reason === 'stop') finished = true;
     else if (choice?.finish_reason != null) throw new ProviderError('invalid-response');
@@ -105,7 +113,7 @@ async function readStreamingCompletion(response, signal) {
 
 // Provisional OpenAI-compatible adapter. The given supplier has NOT been verified.
 // Use in Electron main only; never ship the key in an extension or renderer.
-export function createApiProvider({ endpoint, model, apiKey, fetchImpl = globalThis.fetch }) {
+export function createApiProvider({ endpoint, model, apiKey, fetchImpl = globalThis.fetch, onProgress = () => {}, timeoutMs = API_TIMEOUT_MS }) {
   let base;
   try { base = new URL(endpoint); } catch { throw new ProviderError('invalid-endpoint'); }
   if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash) {
@@ -113,15 +121,21 @@ export function createApiProvider({ endpoint, model, apiKey, fetchImpl = globalT
   }
   if (typeof model !== 'string' || !model.trim() || typeof apiKey !== 'string' ||
       !apiKey.trim() || /[\r\n]/.test(apiKey)) throw new ProviderError('invalid-config');
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > API_TIMEOUT_MS) throw new ProviderError('invalid-config');
   base.pathname = base.pathname.replace(/\/$/, '') + '/chat/completions';
-  return async (q, { signal } = {}) => {
+  return async (q, { signal: callerSignal } = {}) => {
+    const timerSignal = AbortSignal.timeout(timeoutMs);
+    const signal = callerSignal ? AbortSignal.any([callerSignal,timerSignal]) : timerSignal;
+    const notify = phase => { try { onProgress({ phase }); } catch {} };
     try {
       signal?.throwIfAborted();
+      notify('connecting');
       const response = await fetchImpl(base.href, {
         method: 'POST', redirect: 'error', signal,
         headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json', Authorization: `Bearer ${apiKey.trim()}` },
         body: JSON.stringify({ model, messages: buildMessages(q), stream: true }),
       });
+      notify('waiting-content');
       if (!response.ok) {
         if (response.status === 403 && response.headers.get('content-type')?.includes('text/html')) {
           await response.body?.cancel(); throw new ProviderError('http-403-html');
@@ -133,7 +147,7 @@ export function createApiProvider({ endpoint, model, apiKey, fetchImpl = globalT
         throw new ProviderError(`http-${response.status}`);
       }
       const body = response.headers.get('content-type')?.includes('text/event-stream') ?
-        await readStreamingCompletion(response, signal) : await readLimitedJson(response, signal);
+        await readStreamingCompletion(response, signal, notify) : await readLimitedJson(response, signal);
       const code = serverError(body);
       if (code) throw new ProviderError(code);
       const content = body?.choices?.[0]?.message?.content;
@@ -141,10 +155,12 @@ export function createApiProvider({ endpoint, model, apiKey, fetchImpl = globalT
       // Reject prose/markdown rather than extracting a possibly unrelated letter.
       const answer = validateAnswer(q, JSON.parse(content));
       if (!answer) throw new ProviderError('invalid-answer');
+      notify('complete');
       return answer;
     } catch (error) {
-      if (signal?.aborted) throw new ProviderError('cancelled');
+      if (signal?.aborted) throw new ProviderError(signal.reason?.name === 'TimeoutError' ? 'request-timeout' : 'cancelled');
       if (error instanceof ProviderError) throw error;
+      if (error instanceof TypeError) throw new ProviderError('connection-error');
       // Never propagate raw fetch/parse errors: they may contain credentials or bodies.
       throw new ProviderError('request-or-format-error');
     }

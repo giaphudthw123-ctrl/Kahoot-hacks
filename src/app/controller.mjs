@@ -117,13 +117,14 @@ export class AppController extends EventEmitter {
           catch (error) {
             if (!context.signal.aborted) {
               const code = error.code ?? 'request-error';
+              const detail = { 'request-timeout': 'API vượt giới hạn 15 giây', 'service-busy': 'Máy chủ API đang bận', 'connection-error': 'Kết nối API bị lỗi' }[code] ?? `API lỗi (${code})`;
               if (['http-401', 'http-402', 'http-403', 'http-403-html', 'http-429', 'quota-exceeded', 'invalid-api-key', 'model-access-denied'].includes(code)) {
                 this.apiBlocked = code;
                 this.update({ apiMode: mode === 'api' ? 'api' : 'google', apiBlocked: code });
                 this.emit('api-blocked', code);
                 if (mode !== 'api') this.log(`API tạm ngưng (${code}). Tiếp tục bằng Google; chỉ bật lại khi đổi key hoặc kiểm tra API thành công.`, true);
-              } else if (mode !== 'api') this.log(`API lỗi ở câu này (${code}); Google vẫn tiếp tục.`);
-              if (mode === 'api') this.stop(`API lỗi (${code}). Đã dừng chế độ Chỉ API; không mở Google.`);
+              } else if (mode !== 'api') this.log(`${detail}; Google vẫn tiếp tục.`);
+              if (mode === 'api') this.stop(`${detail}. Đã dừng chế độ Chỉ API; không mở Google.`);
             }
             return null;
           }

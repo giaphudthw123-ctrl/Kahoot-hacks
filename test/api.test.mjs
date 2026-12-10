@@ -121,3 +121,30 @@ test('0.1.3: a quota error inside SSE is classified and a blocked request is nev
   const provider=createApiProvider({...config,fetchImpl:async()=>{requests++;return sse(['data: {"error":{"code":"insufficient_quota"}}\n\n']);}});
   await assert.rejects(provider(question()),{code:'quota-exceeded'});assert.equal(requests,1);
 });
+
+test('0.1.7: HMS defaults are OpenAI-compatible and no request may exceed the 15 second cap',async()=>{
+ const {DEFAULT_API_ENDPOINT,DEFAULT_API_MODEL,API_TIMEOUT_MS}=await import('../src/providers/api.mjs');
+ assert.equal(DEFAULT_API_ENDPOINT,'https://100milionseek.top/v1');assert.equal(DEFAULT_API_MODEL,'deepseek-v4.1-flash-free');assert.equal(API_TIMEOUT_MS,15000);
+ assert.throws(()=>createApiProvider({...config,timeoutMs:15001}),/invalid-config/);
+ const phases=[];
+ const provider=createApiProvider({...config,timeoutMs:20,onProgress:event=>phases.push(event.phase),fetchImpl:async(_url,{signal})=>new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}))});
+ const alive=setTimeout(()=>{},1000);
+ try {await assert.rejects(provider(question()),{code:'request-timeout'});} finally {clearTimeout(alive);}
+ assert.deepEqual(phases,['connecting']);
+});
+test('0.1.7: hms Bearer key, free model, progress and usage-only streaming chunks work without leaking data',async()=>{
+ const phases=[];let sent;
+ const provider=createApiProvider({endpoint:'https://100milionseek.top/v1',model:'deepseek-v4.1-flash-free',apiKey:'hms-test-only-placeholder',onProgress:event=>phases.push(event),fetchImpl:async(url,options)=>{
+  sent={url,options};return sse(['data: {"choices":[]}\n\n','data: {"choices":[{"delta":{"content":"{\\"ids\\":[\\"B\\"]}"},"finish_reason":"stop"}]}\n\n']);
+ }});
+ assert.deepEqual(await provider(question()),{ids:['B']});
+ assert.equal(sent.url,'https://100milionseek.top/v1/chat/completions');assert.equal(JSON.parse(sent.options.body).model,'deepseek-v4.1-flash-free');assert.equal(sent.options.headers.Authorization,'Bearer hms-test-only-placeholder');
+ assert.deepEqual(phases.map(event=>event.phase),['connecting','waiting-content','receiving','complete']);
+ assert.equal(JSON.stringify(phases).includes('hms-test-only-placeholder'),false);
+});
+test('0.1.7: upstream_busy is a transient service error, not an invalid key',async()=>{
+ const provider=createApiProvider({...config,fetchImpl:async()=>new Response(JSON.stringify({error:{code:'upstream_busy',message:'private diagnostic'}}),{status:503})});
+ await assert.rejects(provider(question()),error=>error.code==='service-busy'&&!error.message.includes('private'));
+ const broken=createApiProvider({...config,fetchImpl:async()=>{throw new TypeError('private network detail');}});
+ await assert.rejects(broken(question()),{code:'connection-error'});
+});

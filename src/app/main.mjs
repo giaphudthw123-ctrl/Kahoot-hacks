@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Bridge } from '../bridge/server.mjs';
 import { AppController } from './controller.mjs';
-import { createApiProvider } from '../providers/api.mjs';
+import { createApiProvider, DEFAULT_API_ENDPOINT, DEFAULT_API_MODEL, API_TIMEOUT_MS } from '../providers/api.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // Optional explicit profile for isolated automated checks/development.
@@ -43,10 +43,10 @@ async function load() {
 }
 function publicState() {
   return { ...controller.publicState(), appVersion: app.getVersion(), connected: bridge.connected, config: {
-    endpoint: saved.endpoint ?? 'https://100miliongrok.top/v1',
-    model: saved.model ?? 'deepseek-v4.1-flash', hasKey: Boolean(saved.apiKey),
+    endpoint: saved.endpoint ?? DEFAULT_API_ENDPOINT,
+    model: saved.model ?? DEFAULT_API_MODEL, hasKey: Boolean(saved.apiKey),
     answerMode: saved.answerMode ?? 'both',
-  }, pairingCode: bridge.code, pairingPersistent: saved.pairingCode === bridge.code && availableEncryption(),
+  }, apiPreset: { endpoint: DEFAULT_API_ENDPOINT, model: DEFAULT_API_MODEL }, pairingCode: bridge.code, pairingPersistent: saved.pairingCode === bridge.code && availableEncryption(),
   secureStorage: availableEncryption(), port: bridge.port };
 }
 function emit() {
@@ -126,16 +126,20 @@ async function boot() {
     if (data) await saveConfiguration(data);
     if (!saved.apiKey) throw new Error('Chưa có API key để kiểm tra. Bạn vẫn có thể Bắt đầu bằng Google.');
     try {
-      const provider = createApiProvider(saved), started = performance.now();
+      const stages = { connecting: 'Đang kiểm tra API: kết nối, tối đa 15 giây.', 'waiting-content': 'Đã nhận phản hồi HTTP; đang đợi nội dung AI trong hạn 15 giây.', receiving: 'Đang nhận nội dung trả lời từ API.', complete: 'Đã nhận đáp án API hợp lệ.' };
+      const provider = createApiProvider({ ...saved, onProgress: ({ phase }) => { if (stages[phase]) controller.log(stages[phase]); } }), started = performance.now();
       const result = await provider({ sessionId: 'api-check', questionId: 'api-check', kind: 'single',
         prompt: '1 + 1 = ?', options: [{ id: 'A', text: '1' }, { id: 'B', text: '2' }, { id: 'C', text: '3' }], detectedAt: started,
-      }, { signal: AbortSignal.timeout(15000) });
+      }, { signal: AbortSignal.timeout(API_TIMEOUT_MS) });
       if (result.ids[0] === 'B') {
         delete saved.apiBlocked; if (availableEncryption()) await persist(); controller.configureApi(saved); emit();
       }
       return { message: `API phản hồi hợp lệ sau ${Math.round(performance.now() - started)} ms. ` +
         (result.ids[0] === 'B' ? 'Đáp án câu mẫu đúng.' : 'Đáp án câu mẫu sai; kiểm tra lại model.') };
-    } catch (error) { return { message: `Kiểm tra API chưa đạt: ${readableError(error)}` }; }
+    } catch (error) {
+      const message = `Kiểm tra API chưa đạt: ${readableError(error)}`;
+      controller.log(message); return { message };
+    }
   });
   await window.loadFile(path.join(here, 'index.html'));
   if (!availableEncryption()) controller.log('Kho bí mật chưa sẵn sàng; cần bật kho bí mật hệ điều hành để ghép nối/lưu key.', true);
@@ -150,7 +154,7 @@ async function boot() {
 
 function readableError(error) {
   const messages = {
-    'invalid-endpoint': 'Endpoint không hợp lệ. Nhập URL HTTPS đầy đủ, ví dụ https://100miliongrok.top/v1.',
+    'invalid-endpoint': 'Endpoint không hợp lệ. Nhập URL HTTPS đầy đủ, ví dụ https://100milionseek.top/v1.',
     'invalid-config': 'Chưa có model hoặc API key AI hợp lệ. Kiểm tra hai ô này.',
     'http-401': 'Dịch vụ từ chối xác thực (401). Kiểm tra key trên trang nhà cung cấp.',
     'http-403': 'Dịch vụ từ chối truy cập (403). Đây là lỗi truy cập dịch vụ, chưa đủ để kết luận key sai.',
@@ -158,7 +162,11 @@ function readableError(error) {
     'model-access-denied': 'Nhà cung cấp báo model không tồn tại hoặc key chưa có quyền dùng model này. Kiểm tra model/quyền trên dashboard.',
     'http-402': 'Dịch vụ báo thiếu số dư hoặc hạn mức (402). App tiếp tục bằng Google.',
     'http-429': 'Dịch vụ đang giới hạn lượt gọi hoặc hết hạn mức (429).',
-    'cancelled': 'Request bị hủy hoặc hết thời gian chờ.',
+    'cancelled': 'Request đã được hủy.',
+    'request-timeout': 'API chưa hoàn tất trong 15 giây. Key vẫn có thể hợp lệ; dùng chế độ Cả hai để có Google dự phòng.',
+    'connection-error': 'Không kết nối được API hoặc kết nối bị gián đoạn. Kiểm tra mạng, endpoint và proxy/VPN nếu có.',
+    'service-busy': 'Nhà cung cấp báo upstream đang bận. Thử lại sau; app không coi lỗi này là key sai.',
+    'http-503': 'Máy chủ API tạm không sẵn sàng (503). Thử lại sau.',
     'request-or-format-error': 'Không kết nối được dịch vụ hoặc phản hồi không đúng định dạng JSON yêu cầu.',
     'invalid-response': 'Dịch vụ chưa trả response chat/completions hợp lệ.',
     'invalid-answer': 'AI trả đáp án sai định dạng hoặc ngoài các lựa chọn.',
@@ -176,6 +184,7 @@ async function saveConfiguration(data) {
   const mode = data.answerMode ?? saved.answerMode ?? 'both';
   if (!['google','api','both'].includes(mode)) throw new Error('Chế độ nguồn đáp án không hợp lệ.');
   const next = { ...saved, endpoint: data.endpoint.trim(), model: data.model.trim(), apiKey: data.apiKey.trim() || saved.apiKey, answerMode: mode };
+  if (saved.apiKey && next.endpoint !== (saved.endpoint ?? DEFAULT_API_ENDPOINT) && !data.apiKey.trim()) throw new Error('Endpoint đã đổi. Nhập key cho endpoint mới; app không tự gửi key đã lưu sang endpoint khác.');
   if (next.apiKey && mode !== 'google') createApiProvider(next);
   if (next.apiKey !== saved.apiKey) delete next.apiBlocked;
   // Do not require another write when the user presses Start with unchanged saved configuration.

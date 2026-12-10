@@ -35,6 +35,11 @@ test('Electron UI: preload, state, config validation, code rotation and hide-on-
     await page.waitForFunction(mode=>document.querySelector('#answer-mode').value===mode&&!document.querySelector('#answer-mode').dataset.dirty,mode);
     assert.equal((await page.evaluate(()=>window.kahootApp.state())).value.config.answerMode,mode);
   }
+  await page.locator('#endpoint').fill('https://example.test/v1');
+  await page.locator('#model').fill('different-model');
+  await page.locator('#hms-preset').click();
+  assert.equal(await page.locator('#endpoint').inputValue(),'https://100milionseek.top/v1');
+  assert.equal(await page.locator('#model').inputValue(),'deepseek-v4.1-flash-free');
   const first = await page.locator('#pair-code').textContent();
   await page.locator('#refresh').click();
   await page.waitForFunction(first => document.querySelector('#pair-code').textContent !== first, first);

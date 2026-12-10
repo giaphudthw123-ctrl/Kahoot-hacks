@@ -1,3 +1,15 @@
+# Kiểm chứng bổ sung 0.1.7
+
+80 unit/integration tests đạt và UI Electron kiểm tra nút preset HMS. Tests mới bao gồm giới hạn API 15000 ms, abort/timeout, hms/free model, phase callbacks không chứa secret, usage-only SSE, upstream_busy và Google tiếp tục khi API timeout/bận.
+
+Có request live bằng key được người dùng cho phép trong phạm vi kiểm tra: HTTPX 503 upstream_busy; curl 200 SSE/SQLite sau 25,315 giây; app provider 1+1 trả B sau 25,445 giây; curl giới hạn 15 giây gửi 137 byte, TLS 0,074 giây nhưng không có phản hồi đầu tiên. Đây là các request chẩn đoán, không phải bỏ giới hạn API trong app. Báo cáo sanitized: verification/hms-live-probe-2026-12-09.json. Không có credential trong repo/CI.
+
+Đã tái hiện worker cũ lấy A từ direct snippet “The sun rise in the east.” trước khi AI Overview B xuất hiện. Sau sửa: worker đợi AI, nhận B, rồi CDP bấm đúng control B chứa “B. rises” khi DOM đảo thứ tự [D,C,A,B]. Exact markdown A. Does, listen cũng đi qua worker và bấm A khi A nằm cuối DOM. Event bằng chứng và target được đối chiếu cùng questionId, mã và nội dung. Đây là DOM/CDP fixture, không phải capture Google live của máy người dùng.
+
+Windows/native/packaged phải đối chiếu run 0.1.7. Live probe Cloud không chứng minh toàn bộ mạng Windows hoặc mọi nhà cung cấp; hỗ trợ chuẩn OpenAI-compatible, không mọi dạng API.
+
+---
+
 # Kiểm chứng bổ sung 0.1.6
 
 75/75 unit/integration tests đạt. Đã chạy cùng input screenshot qua source 0.1.5 và code sửa: q14 before=null/after=C; q16 before=null/after=D. Regression bao gồm substring, nhãn trực tiếp có emoji, normalized options trùng, mâu thuẫn/list/unknown, mixed app/extension và script Kahoot cũ.

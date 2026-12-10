@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-09",
+  "environment": "Cloud Linux; inherited proxy/CA settings; not user Windows",
+  "endpoint": "https://100milionseek.top/v1",
+  "model": "deepseek-v4.1-flash-free",
+  "protocol": "OpenAI-compatible POST /chat/completions, Bearer auth, stream:true",
+  "credential_included": false,
+  "probes": [
+    {"client":"HTTPX", "question":"1+1", "status":503, "error_code":"upstream_busy", "headers_ms":530},
+    {"client":"curl", "question":"Explain SQLite WAL mode in 3 lines", "status":200, "content_type":"text/event-stream", "complete_answer_received":true, "total_ms":25315},
+    {"client":"app createApiProvider via Node with inherited environment proxy", "question":"1+1 with supplied choices", "answer_ids":["B"], "headers_ms":25363, "first_content_ms":25422, "total_ms":25445, "note":"Diagnostic probe before the user reconfirmed a strict 15-second limit; not the application playback limit."},
+    {"client":"curl", "question":"1+1; reply only the number", "max_seconds":15, "curl_exit":28, "http_status":0, "dns_seconds":0.000379, "tcp_seconds":0.001825, "tls_seconds":0.074248, "ready_to_send_seconds":0.074467, "uploaded_bytes":137, "first_response_received":false, "total_seconds":15.002204}
+  ],
+  "conclusion": "Credential worked for successful probes. Observed wait occurred after connection setup/upload; upstream_busy was also returned. These probes do not isolate provider queue/model latency from all intermediary-network effects or guarantee latency on user Windows. Changing SDK alone cannot guarantee faster upstream response."
+}

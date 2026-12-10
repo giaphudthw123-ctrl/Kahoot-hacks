@@ -216,13 +216,16 @@ async function search(q, signal) {
         if (data && readerVersion !== chrome.runtime.getManifest().version) { report('reader-unavailable'); throw new Error('google-reader-outdated'); }
         if (data?.blocked) { report('blocked'); return null; }
         if (Array.isArray(data?.blocks)) {
-          const answer = matchEvidence(q, data.blocks);
+          // Ordinary snippets can render before AI Overview and echo a distractor.
+          // Do not let that early text win the answer race for this question.
+          const overviews = data.blocks.filter(b => b?.kind === 'ai-overview');
+          const answer = matchEvidence(q, overviews);
           report(answer ? 'matched' : data.blocks.some(b => b.kind === 'ai-overview') ? 'ambiguous' : 'no-overview', data.blocks);
           if (answer) {
             event('search-evidence', { sessionId: sid, questionId: q.questionId,
-              kind: data.blocks.some(b => b.kind === 'ai-overview') ? 'ai-overview' : 'search-result',
+              kind: 'ai-overview',
               ids: answer.ids, texts: q.options.filter(o => answer.ids.includes(o.id)).map(o => o.text),
-              excerpt: data.blocks.find(b => matchEvidence(q,[b])?.ids.join(',') === answer.ids.join(','))?.text.slice(0,800) ?? '' });
+              excerpt: overviews.find(b => matchEvidence(q,[b])?.ids.join(',') === answer.ids.join(','))?.text.slice(0,800) ?? '' });
             return answer;
           }
         }

@@ -152,3 +152,13 @@ test('0.1.6: shipped app refuses mixed extension versions before starting a run'
  bridge.emit('event',{name:'selected',value:{protocol:2,phase:'lobby',tabId:7,version:'0.1.6'}});
  await controller.start({answerMode:'google'},player);assert.equal(controller.running,true);controller.stop();
 });
+test('0.1.7: API timeout/busy lets parallel Google finish without permanently blocking the key',async()=>{
+ for(const code of ['request-timeout','service-busy']){
+  let calls=0;const bridge=new FakeBridge();
+  bridge.request=async method=>method==='search'?new Promise(resolve=>setTimeout(()=>resolve({ids:['B']}),10)):{submitted:true};
+  const controller=new AppController(bridge,{apiFactory:()=>async()=>{calls++;const error=new Error(code);error.code=code;throw error;}});
+  select(bridge);await controller.start({...config,answerMode:'both'},player);
+  await controller.onEvent(wire(controller,'fallback-1'));assert.equal(controller.state.lastAttempt.source,'google');assert.equal(controller.apiBlocked,null);
+  await controller.onEvent(wire(controller,'fallback-2'));assert.equal(calls,2);controller.stop();
+ }
+});

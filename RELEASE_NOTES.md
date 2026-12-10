@@ -1,17 +1,17 @@
-# Kahoot Assistant 0.1.6 — sửa nhận đáp án Google AI Overview
+# Kahoot Assistant 0.1.7 — Google chọn đúng nhãn, HMS và API tối đa 15 giây
 
-Đã tái hiện hai lỗi đúng dữ liệu người dùng gửi: bản cũ trả unknown cho “C. is running” khi có lựa chọn “running”, và không nhận “✅ D. is, cleaning” khi thiếu dòng “Đáp án đúng là…”. Bản sửa nhận C/D tương ứng và trả đáp án ngay khi khớp.
+- Default mới: `https://100milionseek.top/v1`, model `deepseek-v4.1-flash-free`; nút **Điền endpoint/model HMS mới**. Cấu hình đã lưu được giữ; nhập key của bạn khi đổi endpoint.
+- Giới hạn API **tối đa 15 giây**, kể cả Kiểm tra API. Phân biệt timeout, request bị hủy, lỗi kết nối và máy chủ upstream_busy. Có trạng thái đang kết nối/chờ nội dung/nhận nội dung.
+- **Cả hai** chạy API và Google song song: API chậm/bận thì Google tiếp tục. Chỉ API lỗi vẫn báo và dừng theo lựa chọn trước.
 
-- Ưu tiên cụm trả lời hoàn chỉnh dài nhất; nhãn rõ ràng phân biệt được các lựa chọn trùng chữ sau normalize. Vẫn từ chối nhãn/text mâu thuẫn hoặc nhiều đáp án.
-- Kiểm tra app/extension/content script cùng phiên bản, yêu cầu reload khi cần. Google reader có version và được yêu cầu inject nếu receiver chưa sẵn sàng.
-- Giữ Google ở tab nền cùng cửa sổ Kahoot, ba nguồn đáp án, LastAttempt và deadline hiện tại.
+- Google chỉ nhận đáp án rõ từ AI Overview. Không chốt sớm từ snippet thường trước khi AI tải xong. Test đúng `✅ **A. Does, listen**` và `✅ **B. rises**`, đảo thứ tự nút và kiểm tra mã/nội dung/ô bấm.
 
-## Cập nhật bắt buộc
+## Đã thử thật
 
-Tải `Kahoot-Assistant-0.1.6-Windows-x64.zip`, giải nén toàn bộ. Thoát app cũ từ menu khay, nạp **extension đi kèm 0.1.6**, mở exe mới và **tải lại tab Kahoot**. App/popup cần cùng 0.1.6. Không đồng bộ phiên bản sẽ báo lỗi trước khi chơi.
+Curl với mẫu người dùng trả HTTP 200 SSE và đủ nội dung sau 25,3 giây; provider app nhận đúng B cho 1+1 sau 25,4 giây. Probe giới hạn 15 giây: kết nối TLS khoảng 0,074 giây, gửi 137 byte nhưng chưa có byte phản hồi đầu tiên khi hết hạn. Có lần dịch vụ báo 503 upstream_busy. SDK khác không bảo đảm rút ngắn hàng đợi/upstream. Xem verification/hms-live-probe-2026-12-09.json; báo cáo không chứa key.
 
-## Bằng chứng và giới hạn
+## Cập nhật
 
-75 unit/integration tests đạt. Browser fixture chạy reader → worker/bridge → trusted CDP bấm đúng C/D cho câu 14/16. Workflow Windows bắt buộc qua DOM/CDP, UI native và exe đóng gói trước release.
+Tải `Kahoot-Assistant-0.1.7-Windows-x64.zip`, thoát app cũ từ khay, cập nhật **cả app và extension 0.1.7**, tải lại Kahoot. Bấm điền HMS, nhập key mới, chọn **Cả hai** nếu muốn Google dự phòng. Không có key được nhúng sẵn trong bản phát hành.
 
-Đây là lỗi matcher xác định được từ input trong ảnh, chưa phải xác nhận toàn bộ Google/Kahoot live. AI Overview có thể đổi DOM hoặc không có đáp án; app vẫn giữ thông báo/diagnostic và chính sách dự phòng. Xem BUGSPEC-0.1.6.md, VERIFICATION.md.
+80 unit/integration tests và UI preset đã đạt; workflow Windows bắt buộc qua DOM/CDP, UI và exe đóng gói trước phát hành. Live probe chạy ở Cloud, không bảo đảm độ trễ trên mọi máy hoặc hỗ trợ mọi chuẩn API. Bản này không tăng hạn chờ lên 60 giây.
