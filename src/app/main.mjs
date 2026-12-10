@@ -3,6 +3,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalizeHotkey } from './hotkey.mjs';
+import { PlaywrightBridge } from '../browser/playwright-bridge.mjs';
+import { BrowserRouter } from '../browser/router.mjs';
 import { Bridge } from '../bridge/server.mjs';
 import { AppController } from './controller.mjs';
 import { createApiProvider, API_TIMEOUT_MS } from '../providers/api.mjs';
@@ -48,7 +50,7 @@ function publicState() {
     model: saved.model ?? '', hasKey: Boolean(saved.apiKey),
     answerMode: saved.answerMode ?? 'both',
   }, hotkey: configuredHotkey, pairingCode: bridge.code, pairingPersistent: saved.pairingCode === bridge.code && availableEncryption(),
-  secureStorage: availableEncryption(), port: bridge.port };
+  browserMode: bridge.mode, playwrightOpen: bridge.playwright.connected, accessibilitySnapshot: bridge.mode === 'playwright' ? bridge.playwright.snapshot.slice(0,6000) : '', secureStorage: availableEncryption(), port: bridge.port };
 }
 function emit() {
   if (!window?.isDestroyed()) window?.webContents.send('state', publicState());
@@ -71,6 +73,7 @@ async function boot() {
   saved.pairingCode = bridge.code;
   if (availableEncryption()) await persist();
   await bridge.listen();
+  bridge = new BrowserRouter(bridge, new PlaywrightBridge({version:app.getVersion()}));
   controller = new AppController(bridge, { extensionVersion: app.getVersion() });
   controller.configureApi(saved);
   controller.on('api-blocked', code => {
@@ -108,9 +111,18 @@ async function boot() {
   const register = (channel, fn) => ipcMain.handle(channel, async (event, data) => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) throw new Error('IPC denied');
     try { return { ok: true, value: await fn(data) }; }
-    catch (error) { return { ok: false, error: ['start', 'save-config', 'test-api', 'save-hotkey'].includes(channel) ? readableError(error) : 'Thao tác không thành công.' }; }
+    catch (error) { return { ok: false, error: ['start', 'save-config', 'test-api', 'save-hotkey', 'browser-mode', 'playwright-open', 'playwright-close'].includes(channel) ? readableError(error) : 'Thao tác không thành công.' }; }
   });
   register('state', () => publicState());
+  register('browser-mode', async mode => {
+    if(controller.running || controller.wantRunning)throw new Error('Bấm Dừng trước khi đổi chế độ trình duyệt.');
+    await controller.stopping; bridge.select(mode); emit(); return publicState();
+  });
+  register('playwright-open', async () => {
+    if(bridge.mode!=='playwright')throw new Error('Chọn chế độ Playwright trước.');
+    await bridge.playwright.open(); emit(); return publicState();
+  });
+  register('playwright-close', async () => {controller.stop();await controller.stopping;await bridge.playwright.close();emit();return publicState();});
   register('pairing-code', async () => {
     controller.stop('Đã đổi mã. Ghép nối lại extension bằng mã mới.');
     bridge.rotateCode(); saved.pairingCode = bridge.code; delete saved.pairing;

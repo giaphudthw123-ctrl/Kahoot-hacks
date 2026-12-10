@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Kahoot Assistant — Brave",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "minimum_chrome_version": "116",
   "description": "Kết nối ứng dụng Windows với một tab Kahoot được chọn.",
   "permissions": [

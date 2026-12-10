@@ -1,3 +1,13 @@
+# Kiểm chứng 0.1.10 — Playwright
+
+90 unit/integration tests đạt. Browser fixture mới dùng Playwright thật/Chromium, không chrome.debugger extension: ariaSnapshot có câu; Google reader/matcher cho cả 5 dạng; trusted mouse/input/keyboard gửi đúng single/boolean/multiple/text/order; B được bấm đúng khi đảo DOM; manual/stale/Stop đang chờ actionability không gửi; resume cùng câu không giải lại; consent/CAPTCHA fixture trả blocked và đóng tab search.
+
+Unit thêm route tách peer, phát hiện Brave cài chuẩn, parser Google nhiều nhãn/thứ tự/chữ và dữ liệu mơ hồ. App UI chọn chế độ và quay lại Extension. Windows native/packaged thêm kiểm tra UI và runtime dependency, phải đối chiếu run 0.1.10.
+
+Phiên thử production là Brave riêng có giao diện, nhưng môi trường test dùng Chromium và route.fulfill fixture. Chưa đo live Google/Kahoot/Brave hoặc chứng minh không có bất kỳ thanh tự động hóa nào. Không sao chép profile cá nhân, không bypass CAPTCHA. Headless Google không thuộc lần thử này.
+
+---
+
 # Kiểm chứng 0.1.9
 
 87 unit/integration tests đạt: URL Google mới có mã riêng, chỉ deleteUrl URL sở hữu trước đóng tab, cùng mã redirect, lỗi vẫn đóng tab; phím và modifier chính xác; từ chối auto-join. UI profile mới trống, không PIN/name/preset, draft không gửi/lưu, modal giữ/hủy và Ctrl+K Bật/Dừng. DOM/CDP fixture xác nhận các URL search được xóa sau xử lý.

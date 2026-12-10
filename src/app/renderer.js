@@ -4,6 +4,14 @@ let latest, busy = false, editingHotkey = null;
 const currentConfig = () => ({ endpoint: $('endpoint').value, model: $('model').value, apiKey: $('key').value, answerMode: $('answer-mode').value });
 function render(state) {
   latest = state;
+  const experimental = state.browserMode === 'playwright';
+  document.querySelector('.pair').hidden = experimental;
+  $('browser-mode').value = state.browserMode ?? 'extension';
+  $('browser-mode').disabled = state.running || state.reconnecting || busy;
+  $('playwright-controls').hidden = !experimental;
+  $('playwright-open').disabled = busy || state.playwrightOpen;
+  $('playwright-close').disabled = busy || !state.playwrightOpen;
+  $('accessibility-snapshot').textContent = state.accessibilitySnapshot || 'Chưa có snapshot câu hỏi.';
   $('hotkey-label').textContent = hotkeyLabel(state.hotkey);
   $('app-version').textContent = `v${state.appVersion}`;
   $('pair-code').textContent = state.pairingCode;
@@ -11,7 +19,7 @@ function render(state) {
   const connected = state.connected, selected = connected && state.selected;
   $('connection').textContent = state.reconnecting ? 'Đang tự nối lại' : selected ? 'Đã nối app và tab' : connected ? 'Đã nối Brave' : 'Đang chờ Brave';
   $('connection').classList.toggle('ok', selected);
-  $('connection-app').textContent = connected ? 'App ↔ Brave: đã nối' : 'App ↔ Brave: chưa nối';
+  $('connection-app').textContent = connected ? experimental ? 'App ↔ Playwright: đã nối' : 'App ↔ Brave: đã nối' : 'App ↔ Brave: chưa nối';
   $('connection-app').classList.toggle('ok', connected);
   $('connection-tab').textContent = selected ? `Tab: ${state.selection?.phase === 'lobby' ? 'đã ở trong phòng' : 'đã nhận'}` : 'Tab: chưa nhận';
   $('connection-tab').classList.toggle('ok', selected);
@@ -142,3 +150,9 @@ window.addEventListener('keydown',event=>{
   if(latest.running||latest.reconnecting) $('stop').click();
   else if(!busy) $('play-form').requestSubmit();
 });
+
+$('browser-mode').addEventListener('change',async()=>{
+  const result=await action(window.kahootApp.browserMode($('browser-mode').value));if(result)render(result);else await sync();
+});
+$('playwright-open').addEventListener('click',async()=>{busy=true;if(latest)render(latest);const result=await action(window.kahootApp.openPlaywright());busy=false;if(result)render(result);else await sync();});
+$('playwright-close').addEventListener('click',async()=>{const result=await action(window.kahootApp.closePlaywright());if(result)render(result);});

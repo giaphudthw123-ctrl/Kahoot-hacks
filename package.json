@@ -1,6 +1,6 @@
 {
   "name": "kahoot-assistant",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "private": true,
   "type": "module",
   "description": "Ứng dụng Windows và extension Brave hỗ trợ Kahoot; bản thử nghiệm",
@@ -21,6 +21,7 @@
     "test:desktop": "node --test --test-concurrency=1 test-browser/app.test.mjs test-browser/desktop-windows.test.mjs"
   },
   "dependencies": {
+    "playwright-core": "^1.65.2",
     "ws": "^8.23.1"
   },
   "devDependencies": {
@@ -42,7 +43,10 @@
     "files": [
       "src/**/*",
       "package.json",
-      "node_modules/ws/**/*"
+      "node_modules/ws/**/*",
+      "src/browser/**/*",
+      "extension/**/*",
+      "node_modules/playwright-core/**/*"
     ],
     "win": {
       "target": [

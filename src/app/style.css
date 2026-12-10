@@ -6,3 +6,5 @@ select:disabled{opacity:.5}#mode-detail{min-height:34px}
 #attempt-excerpt{white-space:pre-wrap;overflow-wrap:anywhere;color:#b9afca;font-size:12px;border-left:2px solid #514761;margin:8px 0;padding-left:12px}
 
 .shortcut-row{margin-top:10px}dialog{color:#eeeaf8;background:#1b1727;border:1px solid #514761;border-radius:14px;padding:24px;max-width:480px;width:90%}dialog::backdrop{background:#0009}.hotkey-modifiers{display:flex;gap:22px}#hotkey-error{color:#ffb8cf}
+
+.browser-experiment{margin-bottom:18px}#accessibility-snapshot{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;font-size:11px}[hidden]{display:none!important}

@@ -1,8 +1,8 @@
-# Hướng dẫn dùng bản thử nghiệm 0.1.9
+# Hướng dẫn dùng bản thử nghiệm 0.1.10
 
 ## Cài trên Windows
 
-1. Giải nén toàn bộ `Kahoot-Assistant-0.1.9-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
+1. Giải nén toàn bộ `Kahoot-Assistant-0.1.10-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
 2. Mở `Kahoot Assistant.exe`. Không cần cài Node.js để dùng gói Windows.
 3. Mở Brave → `brave://extensions` → Developer mode → **Load unpacked** → chọn thư mục `extension` nằm cạnh exe.
 4. Tải lại tab Kahoot nếu đã mở trước khi cài extension.
@@ -113,10 +113,23 @@ Mọi API request tối đa 15 giây hoặc ngắn hơn nếu câu đóng/Google
 
 Google 0.1.7 chờ AI Overview rõ ràng; không chốt từ kết quả tìm kiếm thường trong lúc AI còn tải. Nếu cần kiểm tra lựa chọn, xem hai dòng Hoạt động: **Google AI Overview trả** và **Nút chuẩn bị bấm**. Hai dòng phải có cùng mã và nội dung đáp án. Mã được lấy từ control của câu hiện tại, không dựa vào vị trí nút trong DOM.
 
-Bản 0.1.9 nhận được đáp án đứng sau dòng `[Bắt đầu phần được đánh dấu]` của AI Overview. Cập nhật cả app và extension cùng phiên bản rồi tải lại tab Kahoot.
+Bản 0.1.10 nhận được đáp án đứng sau dòng `[Bắt đầu phần được đánh dấu]` của AI Overview. Cập nhật cả app và extension cùng phiên bản rồi tải lại tab Kahoot.
 
-## Phím tắt và dọn history 0.1.9
+## Phím tắt và dọn history 0.1.10
 
 Bấm Sửa cạnh Bắt đầu, chọn phím chính và tick Ctrl/Alt/Shift rồi Lưu. Hủy/Escape giữ phím cũ, Xóa bỏ phím tắt. Phím Bật/Dừng chỉ hoạt động khi app được chọn, không khi ở Brave hoặc đang gõ trong ô nhập/hộp sửa phím.
 
 Extension cần quyền **history** để dọn URL tìm kiếm mới do app tạo ngay sau khi đọc xong. Không dọn lịch sử cũ, tìm kiếm thủ công hoặc Google My Activity. Nếu báo chưa xóa được history, kiểm tra quyền extension. Crash/reload đột ngột có thể để lại tab/mục cần dọn tay.
+
+## Chế độ Playwright + snapshot thử nghiệm 0.1.10
+
+1. Dừng phiên hiện tại. Trong **Cơ chế điều khiển**, chọn **Playwright + snapshot — thử nghiệm**.
+2. Bấm **Mở Brave thử**. App tìm Brave ở thư mục cài chuẩn; không tự tải trình duyệt, không dùng cửa sổ Brave cá nhân đang mở. Nếu không tìm thấy, dùng lại Extension.
+3. Tự vào phòng trong cửa sổ mới. Phiên riêng tạm thời không sao chép cookie/đăng nhập/history cá nhân, sẽ đóng khi thoát app.
+4. Cấu hình Google/API như bình thường rồi Bắt đầu. Có chọn một, đúng/sai, chọn nhiều, nhập chữ, xếp thứ tự theo DOM đọc được. Ảnh/âm thanh/video bắt buộc và khảo sát vẫn nhường bạn như phạm vi trước.
+5. Mở mục Snapshot accessibility gần nhất để xem cấu trúc chữ. Snapshot không bảo đảm đáp án đúng; app vẫn xác minh câu và control trước khi gửi.
+6. Dừng hoặc Đóng Brave thử để kết thúc. Đổi lại Extension khi muốn dùng cơ chế cũ.
+
+Không dùng chrome.debugger của extension trong chế độ thử, nên không tạo thanh debugger của extension. Brave có thể vẫn hiện thông báo tự động hóa riêng. Tab Google có thể giành tiêu điểm thoáng qua khi tạo; app đưa tab Kahoot trở lại trước mặt. Google chạy có giao diện trong bước thử này, CAPTCHA/consent bị chặn thì dừng nhánh đó, không vượt chặn. Trình duyệt thử không dùng profile history thường; chưa tích hợp dọn history của một profile Brave bền vững.
+
+Bằng chứng tự động hiện tại dùng Chromium và DOM fixture có handler kiểm tra input trusted, không phải phòng Kahoot thật trên Brave của bạn. Chỉ coi kết quả tại máy bạn là nghiệm thu tương thích live.

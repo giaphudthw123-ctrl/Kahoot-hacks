@@ -1,3 +1,7 @@
+## Thử nghiệm ưu tiên 0.1.10
+
+Xem PLAYWRIGHT-PLAN.md: chế độ Playwright riêng có giao diện, DOM + ariaSnapshot, đủ 5 dạng chữ theo yêu cầu bổ sung; Extension vẫn mặc định. Giữ API/deadline, Google có reader/matcher dạng chữ; phiên riêng không dùng cookie/history cá nhân. Không gắn debugger extension, không cam kết Brave không hiển thị thông báo tự động hóa riêng. Phải phân biệt fixture và nghiệm thu live.
+
 ## Cập nhật ưu tiên 0.1.9
 
 Spec đã chốt tại FEATURE-SPEC-0.1.9.md: cấu hình mới trống/không preset, chỉ lưu thủ công; không ô PIN/nickname; phím Bật/Dừng khi app được chọn; dọn history lần tìm mới ngay sau đọc xong rồi đóng tab. Mục này thay thế quy định tự lưu/tự vào phòng cũ bên dưới.

@@ -165,8 +165,8 @@ export class AppController extends EventEmitter {
       await this.bridge.request('start', { sessionId: session, ...this.resumePlayer });
       if (epoch === this.epoch) this.log(mode === 'api' ? 'Đã bắt đầu Chỉ API. Không mở Google.' : api ? 'Đã bắt đầu với API và Google. Đang chờ câu hỏi.' : 'Đã bắt đầu bằng Google. Không cần API key; đang chờ câu hỏi.');
     } catch {
-      if (epoch === this.epoch) this.stop('Không khởi động được. Kiểm tra tab và quyền debugger.');
-      throw new Error('Không khởi động được. Kiểm tra tab và quyền debugger.');
+      if (epoch === this.epoch) this.stop('Không khởi động được. Kiểm tra tab và chế độ trình duyệt đã chọn.');
+      throw new Error('Không khởi động được. Kiểm tra tab và chế độ trình duyệt đã chọn.');
     }
   }
   stop(reason = 'Đã dừng.') {
@@ -225,7 +225,7 @@ export class AppController extends EventEmitter {
       this.interruptAttempt(value.code);
       this.coordinator.stop('inspector-read-error');
       this.update({ reading: null });
-      if (this.state.readError !== value.code) this.log(value.code === 'inspector-mismatch' ? 'Inspector và bộ ánh xạ nút chưa khớp; chờ đọc lại, chưa bấm đáp án.' : 'Chưa đọc được DOM qua Inspector. Kiểm tra quyền debugger và tab Kahoot.');
+      if (this.state.readError !== value.code) this.log(value.code === 'playwright-read-failed' ? 'Chưa đọc được DOM trong cửa sổ Playwright. Kiểm tra tab Kahoot của chế độ thử.' : value.code === 'inspector-mismatch' ? 'Inspector và bộ ánh xạ nút chưa khớp; chờ đọc lại, chưa bấm đáp án.' : 'Chưa đọc được DOM qua Inspector. Kiểm tra quyền debugger và tab Kahoot.');
       this.update({ readError: value.code }); return;
     }
     if (name === 'phase') {
@@ -253,7 +253,7 @@ export class AppController extends EventEmitter {
         now + value.remainingMs - Math.max(0, transit) : null,
       minSelections: value.minSelections, maxSelections: value.maxSelections,
     };
-    this.update({ readError: null, reading: { questionId: q.questionId, prompt: q.prompt, options: q.options, source: value.source === 'inspector' ? 'Inspector / CDP' : 'Content DOM', manualReason: value.manualReason ?? null } });
+    this.update({ readError: null, reading: { questionId: q.questionId, prompt: q.prompt, options: q.options, source: value.source === 'playwright' ? 'Playwright DOM + snapshot' : value.source === 'inspector' ? 'Inspector / CDP' : 'Content DOM', manualReason: value.manualReason ?? null } });
     if (this.state.lastAttempt?.questionId !== q.questionId) this.update({ lastAttempt: { questionId: q.questionId, prompt: q.prompt, options: q.options, status: 'solving', source: null, googleStatus: null, googleExcerpt: '' } });
     this.log(`Đã đọc câu hỏi (${q.options.length} lựa chọn). ${q.expiresAt == null ? 'Chờ tối đa 15 giây vì chưa đọc được đồng hồ.' : 'Chờ theo đồng hồ Kahoot.'} Đang tìm đáp án.`);
     const epoch = this.epoch;

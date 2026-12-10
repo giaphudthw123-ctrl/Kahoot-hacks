@@ -51,6 +51,8 @@ test('Windows desktop: unsaved API form, encrypted persistence, answers, reconne
     const readState = async page => (await page.evaluate(() => window.kahootApp.state())).value;
     let page = await launch();
     let state = await readState(page);
+    await page.selectOption('#browser-mode','playwright');await page.waitForFunction(()=>!document.querySelector('#playwright-controls').hidden);
+    await page.selectOption('#browser-mode','extension');await page.waitForFunction(()=>document.querySelector('#playwright-controls').hidden);
     assert.equal(state.secureStorage, true, 'Windows credential encryption must actually be available');
     assert.equal(state.pairingPersistent, true);
     const code = state.pairingCode;
@@ -165,7 +167,7 @@ test('Windows desktop: unsaved API form, encrypted persistence, answers, reconne
       platform: process.platform, packaged: Boolean(process.env.KAHOOT_ELECTRON_PATH), status: 'passed',
       real: ['Electron Windows process', 'UI/preload/IPC', 'Windows safeStorage encrypt/decrypt after restart', 'clipboard', 'WebSocket bridge', 'main-process provider/arbiter'],
       fixtures: ['API responses', 'extension protocol peer', 'question snapshots', 'Google answer candidates'],
-      checked: ['explicit save required', 'hotkey persistence', 'fixed code after process restart', 'Start in lobby without PIN', 'API answer', 'resume without duplicate', 'quota fallback', 'quota persistence', 'manual API re-enable', 'answer mode persistence', 'last attempt retained', 'endpoint key binding', 'close hides window'],
+      checked: ['playwright mode UI and runtime dependency', 'explicit save required', 'hotkey persistence', 'fixed code after process restart', 'Start in lobby without PIN', 'API answer', 'resume without duplicate', 'quota fallback', 'quota persistence', 'manual API re-enable', 'answer mode persistence', 'last attempt retained', 'endpoint key binding', 'close hides window'],
       unverified: ['Brave MV3 extension installed on a user computer', 'real Kahoot room DOM', 'live Google Search', 'live user API', 'clicking Windows shell tray menu'],
     }, null, 2));
   });
