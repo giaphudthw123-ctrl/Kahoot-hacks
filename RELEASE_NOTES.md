@@ -1,3 +1,15 @@
+# Kahoot Assistant 0.1.8 — Nhận đáp án sau dòng đánh dấu Google
+
+- Sửa trường hợp AI Overview đã có `A. Do, drink` nhưng app tiếp tục chờ vì gặp `[Bắt đầu phần được đánh dấu]` trước đáp án.
+- Bỏ dòng ký hiệu và nhãn highlight đã biết, đọc nhãn đầu dòng trả lời, đối chiếu nội dung với option hiện tại rồi bấm control đúng mã.
+- Prompt Google đổi thành “Chọn đáp án đúng. Chỉ trả về A, B, C, D.” Nhận cả câu trả lời chỉ có một nhãn.
+- Giữ API tối đa 15 giây và Google chạy song song khi chọn Cả hai.
+- 83 unit/integration tests cùng DOM/CDP và UI đã đạt ở workspace. Windows/native/packaged bắt buộc trước phát hành. Kiểm thử Google/Kahoot dùng fixture, không tuyên bố đã nghiệm thu phòng thật trên máy người dùng.
+
+Cập nhật cả app và extension **0.1.8**, tải lại tab Kahoot. Tải ZIP Windows và extension ở Assets của bản phát hành này.
+
+---
+
 # Kahoot Assistant 0.1.7 — Google chọn đúng nhãn, HMS và API tối đa 15 giây
 
 - Default mới: `https://100milionseek.top/v1`, model `deepseek-v4.1-flash-free`; nút **Điền endpoint/model HMS mới**. Cấu hình đã lưu được giữ; nhập key của bạn khi đổi endpoint.

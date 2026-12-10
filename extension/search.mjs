@@ -21,6 +21,12 @@ function leadingOption(question, value, preferredId = null) {
 }
 
 function overviewAnswer(question, value) {
+  // Google can expose screen-reader highlight boundaries and a check mark on
+  // separate lines before the answer. They are metadata, not answer clauses.
+  value = value.split(/\r?\n/u).map(line => line.trim()).filter(line =>
+    /[\p{L}\p{N}]/u.test(line) &&
+    !/^\[(?:(?:Bắt đầu|Kết thúc) phần được đánh dấu|(?:Start|End) of highlighted text)\]$/iu.test(line)
+  ).join('\n');
   const cue = answerCue.exec(value);
   const headerless = value.trim().replace(/^[^\p{L}\p{N}]+/u, '').replace(/^(?:AI Overview|Thông tin tổng quan do AI tạo|Tổng quan do AI tạo)\s*/iu, '');
   const clause = (cue ? cue[1] : headerless.split('\n').find(line => line.trim()) ?? '').trim().replace(/^[^\p{L}\p{N}]+/u, '');
@@ -49,7 +55,7 @@ function overviewAnswer(question, value) {
 }
 export function searchUrl(question) {
   const choices = question.options.map(o => `${o.id}. ${optionText(o.text)}`).join(' | ');
-  const query = `${question.prompt} ${choices} Chọn đáp án đúng. Trả về ký tự A, B, C, D tương ứng và nội dung đáp án.`;
+  const query = `${question.prompt} ${choices} Chọn đáp án đúng. Chỉ trả về A, B, C, D.`;
   const url = new URL('https://www.google.com/search');
   url.searchParams.set('q', query.slice(0, 6000)); return url.href;
 }

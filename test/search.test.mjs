@@ -84,3 +84,22 @@ test('0.1.7: exact markdown AI labels retain A and B, contradictory content is r
  assert.deepEqual(matchEvidence(q,[{kind:'ai-overview',text:'✅ **B. rises**'}]),{ids:['B']});
  assert.equal(matchEvidence(q,[{kind:'ai-overview',text:'✅ **A. rises**'}]),null);
 });
+
+const coffeeQuestion=()=>question({prompt:'3. _____ you _____ coffee every day?',options:[{id:'A',text:'A. Do, drink'},{id:'B',text:'B. Does, drink'},{id:'C',text:'C. Are, drinking'},{id:'D',text:'D. Is, drinking'}]});
+const highlightedCoffee='Thông tin tổng quan do AI tạo\n✅\n[Bắt đầu phần được đánh dấu]\nA. Do, drink\n[Kết thúc phần được đánh dấu]\nGiải thích:\nDấu hiệu nhận biết: Cụm từ "every day" diễn tả thói quen.\nCâu hoàn chỉnh: Do you drink coffee every day?\nTrung Tâm Anh Ngữ ILA';
+test('0.1.8: screenshot highlighted wrappers do not hide the leading answer A',()=>{
+ assert.deepEqual(matchEvidence(coffeeQuestion(),[{kind:'ai-overview',text:highlightedCoffee}]),{ids:['A']});
+});
+test('0.1.8: isolated check mark and highlight accessibility labels are skipped, not answer text',()=>{
+ const q=coffeeQuestion();
+ for(const text of ['AI Overview\n✅\n[Start of highlighted text]\nA. Do, drink\n[End of highlighted text]\nExplanation: repeated habit.', 'Thông tin tổng quan do AI tạo\n✅\nA. Do, drink\nGiải thích: Do là trợ động từ.'])assert.deepEqual(matchEvidence(q,[{kind:'ai-overview',text}]),{ids:['A']});
+ for(const text of ['Thông tin tổng quan do AI tạo\n✅\n[Bắt đầu phần được đánh dấu]\n[Kết thúc phần được đánh dấu]', 'Thông tin tổng quan do AI tạo\nGiải thích:\nA. Do, drink', '✅\n[Bắt đầu phần được đánh dấu]\nB. Do, drink\n[Kết thúc phần được đánh dấu]'])assert.equal(matchEvidence(q,[{kind:'ai-overview',text}]),null);
+});
+
+
+test('0.1.8: search requests only the answer label and accepts bare highlighted B',()=>{
+ const q=question({prompt:'8. I ______ not ______ to school today because I’m sick.',options:[{id:'A',text:'A. go'},{id:'B',text:'B. am, going'},{id:'C',text:'C. goes'},{id:'D',text:'D. am, go'}]});
+ const query=new URL(searchUrl(q)).searchParams.get('q');
+ assert.equal(query,`${q.prompt} A. go | B. am, going | C. goes | D. am, go Chọn đáp án đúng. Chỉ trả về A, B, C, D.`);
+ assert.deepEqual(matchEvidence(q,[{kind:'ai-overview',text:'Thông tin tổng quan do AI tạo\n✅\n[Bắt đầu phần được đánh dấu]\nB\n[Kết thúc phần được đánh dấu]'}]),{ids:['B']});
+});

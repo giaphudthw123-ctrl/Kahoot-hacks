@@ -162,16 +162,18 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
   const googleDocument=await browser.newPage();
   const readerSource=await fs.readFile('extension/google-reader.mjs','utf8');
   for(const item of [
+    {prompt:'3. _____ you _____ coffee every day?',choices:['A. Do, drink','B. Does, drink','C. Are, drinking','D. Is, drinking'],answer:'✅\n[Bắt đầu phần được đánh dấu]\nA\n[Kết thúc phần được đánh dấu]',id:'A',index:0},
     {prompt:'5. The sun ______ in the east.',choices:['A. rise','B. rises','C. is rising','D. rising'],answer:'✅ **B. rises**',id:'B',index:1,early:[{kind:'direct',text:'The sun rise in the east.'}]},
     {prompt:'14. Look! The dog _____ after the cat!',choices:['A. run','B. runs','C. is running','D. running'],answer:'✅ Đáp án đúng là: C. is running',id:'C',index:2},
     {prompt:'16. She _____ not _____ her room at the moment.',choices:['A. clean','B. cleans','C. is cleaning','D. is, cleaning'],answer:'✅ D. is, cleaning',id:'D',index:3},
   ]) {
-    await googleDocument.setContent('<section data-mcpr><h2>Thông tin tổng quan do AI tạo</h2><p id="ai-answer"></p><h3>Giải thích:</h3><p>Hành động đang diễn ra ở thời điểm nói.</p></section>');
+    await googleDocument.setContent('<section data-mcpr><h2>Thông tin tổng quan do AI tạo</h2><p id="ai-answer" style="white-space:pre-line"></p><h3>Giải thích:</h3><p>Hành động đang diễn ra ở thời điểm nói.</p></section>');
     await googleDocument.evaluate(({answer,source})=>{
       document.querySelector('#ai-answer').textContent=answer;
       return import(`data:text/javascript;base64,${btoa(unescape(encodeURIComponent(source)))}`).then(reader=>{window.aiReader=reader;});
     },{answer:item.answer,source:readerSource});
     googleBlocks=(await googleDocument.evaluate(()=>window.aiReader.readSearchPage())).blocks;
+    assert.deepEqual(matchEvidence({kind:'single',prompt:item.prompt,options:item.choices.map((text,index)=>({id:String.fromCharCode(65+index),text}))},googleBlocks),{ids:[item.id]},'rendered AI text must retain the answer lines');
     earlySearchBlocks=item.early ?? null;
     const nextSnapshot=new Promise(resolve=>bridge.on('event',e=>{if(e.name==='snapshot'&&e.value.prompt===item.prompt)resolve(e.value);}));
     await page.evaluate(item=>{
@@ -196,6 +198,6 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
   assert.equal(googleInjections,1,'missing receiver triggers one Google script injection');
   googleReaderVersion='0.1.0';
   await assert.rejects(bridge.request('search',negative),/google-reader-outdated/);
-  assert.equal(searchTabs.length,6);for(const tab of searchTabs){assert.equal(tab.windowId,9);assert.equal(tab.openerTabId,7);assert.equal(tab.active,false);assert.notEqual(tab.url,'about:blank');}
+  assert.equal(searchTabs.length,7);for(const tab of searchTabs){assert.equal(tab.windowId,9);assert.equal(tab.openerTabId,7);assert.equal(tab.active,false);assert.notEqual(tab.url,'about:blank');}
   await bridge.request('stop');
 });

@@ -1,8 +1,8 @@
-# Hướng dẫn dùng bản thử nghiệm 0.1.7
+# Hướng dẫn dùng bản thử nghiệm 0.1.8
 
 ## Cài trên Windows
 
-1. Giải nén toàn bộ `Kahoot-Assistant-0.1.7-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
+1. Giải nén toàn bộ `Kahoot-Assistant-0.1.8-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
 2. Mở `Kahoot Assistant.exe`. Không cần cài Node.js để dùng gói Windows.
 3. Mở Brave → `brave://extensions` → Developer mode → **Load unpacked** → chọn thư mục `extension` nằm cạnh exe.
 4. Tải lại tab Kahoot nếu đã mở trước khi cài extension.
@@ -112,3 +112,5 @@ Bấm **Điền endpoint/model HMS mới** để chọn https://100milionseek.to
 Mọi API request tối đa 15 giây hoặc ngắn hơn nếu câu đóng/Google thắng/Dừng. Chọn **Cả hai** để Google chạy song song và tiếp tục khi API quá 15 giây/bận. Chỉ API lỗi sẽ dừng. Kiểm tra API giữ 15 giây; báo timeout không đồng nghĩa key sai. SSE/OpenAI SDK không bảo đảm model free hết chờ xử lý; có probe thật nhận đáp án sau khoảng 25 giây.
 
 Google 0.1.7 chờ AI Overview rõ ràng; không chốt từ kết quả tìm kiếm thường trong lúc AI còn tải. Nếu cần kiểm tra lựa chọn, xem hai dòng Hoạt động: **Google AI Overview trả** và **Nút chuẩn bị bấm**. Hai dòng phải có cùng mã và nội dung đáp án. Mã được lấy từ control của câu hiện tại, không dựa vào vị trí nút trong DOM.
+
+Bản 0.1.8 nhận được đáp án đứng sau dòng `[Bắt đầu phần được đánh dấu]` của AI Overview. Cập nhật cả app và extension cùng phiên bản rồi tải lại tab Kahoot.

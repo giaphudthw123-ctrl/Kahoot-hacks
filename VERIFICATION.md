@@ -1,3 +1,11 @@
+# Kiểm chứng 0.1.8
+
+Input nguyên cấu trúc ảnh gồm heading AI, check mark riêng dòng, nhãn Bắt đầu/Kết thúc phần được đánh dấu, A. Do, drink và giải thích. Trước sửa matcher trả null; sau sửa trả A. Có trường hợp nhãn English, check mark không wrapper, metadata không có đáp án, nhãn/nội dung mâu thuẫn và nhãn nằm sau heading Giải thích.
+
+83 unit/integration tests. DOM reader/worker/bridge/content/trusted CDP kiểm tra control A nhận click đúng nội dung khi DOM đảo [D,C,A,B]. Windows/native/packaged phải đối chiếu run 0.1.8; fixture không thay cho Google/Kahoot thật của người dùng.
+
+---
+
 # Kiểm chứng bổ sung 0.1.7
 
 80 unit/integration tests đạt và UI Electron kiểm tra nút preset HMS. Tests mới bao gồm giới hạn API 15000 ms, abort/timeout, hms/free model, phase callbacks không chứa secret, usage-only SSE, upstream_busy và Google tiếp tục khi API timeout/bận.
