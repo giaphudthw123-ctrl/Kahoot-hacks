@@ -82,6 +82,7 @@ export class PlaywrightBridge extends EventEmitter {
     if(method==='status'||method==='select-active'){await this.scan();return this.status();}
     if(method==='stop'){await this.stop();return {stopped:true};}
     if(method==='start'){
+      while(this.scanning)await pause(5);
       const p=await this.read();if(!roomPhases.includes(p.phase))throw new Error('resume-needs-room');
       if(this.lastSession!==params.sessionId)this.seen.clear();this.lastSession=params.sessionId;
       this.sessionId=params.sessionId;this.running=true;this.current=null;this.phase=p.phase;this.manual=false;
@@ -118,11 +119,12 @@ export class PlaywrightBridge extends EventEmitter {
   async submit(command,signal) {
     const sid=command.sessionId;this.ensure(signal,sid);
     if(this.executing||this.manual||this.current?.id!==command.questionId||this.current.submitted)throw new Error('stale-question');
+    const claimed={...this.current};
     const before=await this.read();this.ensure(signal,sid);
-    if(before.phase!=='question'||before.fingerprint!==this.current.fingerprint)throw new Error('stale-question');
+    if(this.current?.id!==claimed.id||before.phase!=='question'||before.fingerprint!==claimed.fingerprint)throw new Error('stale-question');
     const answer=validateAnswer({...before,sessionId:sid,questionId:command.questionId,detectedAt:performance.now()},command.answer);
     if(!answer)throw new Error('invalid-answer');
-    const check=async()=>{this.ensure(signal,sid);const fresh=await this.read();this.ensure(signal,sid);if(this.manual||fresh.phase!=='question'||fresh.fingerprint!==before.fingerprint)throw new Error('stale-question');return fresh;};
+    const check=async()=>{this.ensure(signal,sid);const fresh=await this.read();this.ensure(signal,sid);if(this.manual||this.current?.id!==claimed.id||fresh.phase!=='question'||fresh.fingerprint!==claimed.fingerprint)throw new Error('stale-question');return fresh;};
     const click=async locator=>{
       await check();if(await locator.count()!==1)throw new Error('choice-target-mismatch');
       await locator.click({trial:true,timeout:1000});await check();

@@ -13,3 +13,5 @@ Mục tiêu: thử điều khiển cửa sổ Brave do app mở, không gắn ch
 Tiêu chí phát hành: source + unit + browser fixture + Windows native + packaged đạt; chế độ thử được ghi rõ phạm vi/giới hạn, không thay mặc định.
 
 Bổ sung sửa theo ảnh người dùng: reset endpoint/model cũ một lần ở 0.1.10 (không chỉ bỏ default). Chuyển Chỉ Google trong lần reset để vẫn Bắt đầu được; giữ token/key mã hóa, giá trị nhập/lưu mới không bị reset tiếp. Có nghiệm thu vault cũ trên Windows và restart sau lưu mới.
+
+Ô Endpoint/Model trống có placeholder mờ “Nhập endpoint API của bạn” / “Nhập tên model”; không phải default value và không dùng nội dung placeholder cho request.

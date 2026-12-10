@@ -40,6 +40,8 @@ test('Electron UI: preload, state, config validation, code rotation and hide-on-
   }
   assert.equal(await page.locator('#endpoint').inputValue(),'');
   assert.equal(await page.locator('#model').inputValue(),'');
+  assert.equal(await page.locator('#endpoint').getAttribute('placeholder'),'Nhập endpoint API của bạn');
+  assert.equal(await page.locator('#model').getAttribute('placeholder'),'Nhập tên model');
   assert.equal(await page.locator('#hms-preset').count(),0);
   await page.locator('#edit-hotkey').click();
   await page.locator('#hotkey-key').press('K');await page.locator('#hotkey-ctrl').check();

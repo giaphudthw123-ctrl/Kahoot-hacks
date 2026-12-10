@@ -4,6 +4,8 @@
 
 Unit thêm route tách peer, phát hiện Brave cài chuẩn, parser Google nhiều nhãn/thứ tự/chữ và dữ liệu mơ hồ. App UI chọn chế độ và quay lại Extension. Windows native/packaged thêm kiểm tra UI và runtime dependency, phải đối chiếu run 0.1.10.
 
+Windows đã phát hiện race đổi câu trong lúc claim; đã cố định ID/fingerprint của lệnh trước await, kiểm tra lại ở từng bước. Regression chủ động đổi current trong lúc read để không phụ thuộc tốc độ máy. Các run trước đã bị chặn phát hành khi test này chưa đạt.
+
 Phiên thử production là Brave riêng có giao diện, nhưng môi trường test dùng Chromium và route.fulfill fixture. Chưa đo live Google/Kahoot/Brave hoặc chứng minh không có bất kỳ thanh tự động hóa nào. Không sao chép profile cá nhân, không bypass CAPTCHA. Headless Google không thuộc lần thử này.
 
 ---

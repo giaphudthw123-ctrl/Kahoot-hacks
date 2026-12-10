@@ -50,8 +50,14 @@ test('Playwright: real DOM/aria snapshot and trusted submissions for all five te
  googleText='Đáp án đúng là B. Hà Nội';
  let q=await start('single');await bridge.page.locator('[data-functional-selector="answer-0"]').click();
  await new Promise(r=>setTimeout(r,40));await assert.rejects(bridge.request('submit',{...q,answer:{ids:['B']}}),/stale-question/);
- q=await start('single');await bridge.page.evaluate(()=>document.querySelector('[data-functional-selector="block-title"]').textContent='Different question');
+ q=await start('single');
+ const originalRead=bridge.read.bind(bridge);let interleaved=false;
+ bridge.read=async()=>{
+  if(!interleaved){interleaved=true;await bridge.page.evaluate(()=>document.querySelector('[data-functional-selector="block-title"]').textContent='Different question');const changed=await originalRead();bridge.current={id:'new-question-during-claim',fingerprint:changed.fingerprint};return changed;}
+  return originalRead();
+ };
  await assert.rejects(bridge.request('submit',{...q,answer:{ids:['B']}}),/stale-question/);
+ bridge.read=originalRead;
  q=await start('single');
  await bridge.page.evaluate(()=>{const cover=document.createElement('div');cover.id='cover';cover.style.cssText='position:fixed;inset:0;background:white;z-index:9999';document.body.append(cover);});
  const count=await bridge.page.evaluate(()=>window.results.length);
