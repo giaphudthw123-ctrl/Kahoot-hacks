@@ -17,15 +17,28 @@ test('Playwright: real DOM/aria snapshot and trusted submissions for all five te
  assert.equal(launches[0].headless,false);assert.equal(bridge.status().phase,'join');
  await assert.rejects(bridge.request('start',{sessionId:'bad'}),/resume-needs-room/);
  const start=async(kind)=>{
-  await bridge.request('stop');await bridge.page.evaluate(kind=>window.setQuestion(kind,20),kind);
+  await bridge.request('stop');await bridge.page.evaluate(kind=>{
+   window.setQuestion(kind,20);
+   if(kind==='boolean'){
+    document.querySelector('[data-functional-selector="answer-0"]').textContent='Sai';
+    document.querySelector('[data-functional-selector="answer-1"]').textContent='Đúng';
+   }
+  },kind);
   await bridge.request('start',{sessionId:`session-${kind}-${events.length}`,answerMode:'both'});
   const q=events.findLast(e=>e.name==='snapshot').value;
   assert.equal(q.kind,kind);assert.match(bridge.snapshot,/Thủ đô Việt Nam/);return q;
  };
  for(const kind of ['single','boolean','multiple','text','order']){
   const q=await start(kind),answer=kind==='text'?{text:'Hà Nội'}:kind==='order'?{ids:q.options.map(o=>o.id).reverse()}:kind==='multiple'?{ids:['B','C']}:{ids:['B']};
-  googleText=kind==='text'?'Hà Nội':kind==='order'?answer.ids.join(', '):kind==='multiple'?'B, C':'Đáp án đúng là B. Hà Nội';
+  googleText=kind==='text'?'<div>**Đáp án:**</div><div>**Hà Nội**</div>':kind==='boolean'?'Nhận định này là **đúng**.':kind==='order'?`Thứ tự đúng là: ${answer.ids.map(id=>`**${id.toLowerCase()}**`).join(' → ')}.`:kind==='multiple'?'B, C':'Đáp án đúng là B. Hà Nội';
   assert.deepEqual(await bridge.request('search',q,{signal:AbortSignal.timeout(3000)}),answer);assert.equal(bridge.context.pages().length,1);
+  if(kind==='text')assert.equal(events.findLast(e=>e.name==='search-evidence').value.text,'Hà Nội');
+  if(kind==='order'){
+   const evidence=events.findLast(e=>e.name==='search-evidence').value;
+   assert.deepEqual(evidence.ids,answer.ids);
+   assert.deepEqual(evidence.texts,answer.ids.map(id=>q.options.find(o=>o.id===id).text));
+  }
+
   if(kind==='single'){
    // Render B first: the mapping must still select B, not the first element.
    await bridge.page.evaluate(()=>{const a=document.querySelector('#answers');a.prepend(a.children[1]);});
@@ -45,6 +58,10 @@ test('Playwright: real DOM/aria snapshot and trusted submissions for all five te
   }
 
  }
+ const limited=await start('text');
+ await bridge.page.locator('[data-functional-selector="text-answer-input"]').evaluate(node=>{node.maxLength=3;});
+ await assert.rejects(bridge.request('submit',{...limited,answer:{text:'Hà Nội'}}),/text-too-long/);
+ assert.equal(await bridge.page.locator('[data-functional-selector="text-answer-input"]').inputValue(),'');
  googleText='<form action="/sorry/"></form>';
  const blocked=await start('single');assert.equal(await bridge.request('search',blocked,{signal:AbortSignal.timeout(3000)}),null);assert.equal(events.findLast(e=>e.name==='search-status').value.stage,'blocked');assert.equal(bridge.context.pages().length,1);
  googleText='Đáp án đúng là B. Hà Nội';

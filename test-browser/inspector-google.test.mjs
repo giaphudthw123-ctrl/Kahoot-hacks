@@ -197,8 +197,12 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
     const target=mappingEvents.findLast(e=>e.name==='choice-target'&&e.value.questionId===currentQuestion.questionId).value;
     assert.deepEqual(evidence.ids,[item.id]);assert.equal(target.id,item.id);assert.equal(target.text,item.choices[item.index]);
   }
-  for (const typed of ['Hà Nội','-12.34']) {
-    googleBlocks=[{kind:'ai-overview',text:`Thông tin tổng quan do AI tạo\nĐáp án đúng là: **${typed}**`}];
+  for (const [typed, overview] of [
+    ['Hà Nội','Đáp án đúng là: **Hà Nội**'],
+    ['-12.34','Đáp án đúng là: **-12.34**'],
+    ['Mona Lisa','Mona Lisa (hoặc La Gioconda).'],
+  ]) {
+    googleBlocks=[{kind:'ai-overview',text:`Thông tin tổng quan do AI tạo\n${overview}`}];
     const prompt=`Nhập đáp án bằng chữ hoặc số ${typed}`;
     const pending=new Promise(resolve=>{const listener=e=>{if(e.name==='snapshot'&&e.value.prompt===prompt){bridge.off('event',listener);resolve(e.value);}};bridge.on('event',listener);});
     await page.evaluate(prompt=>{document.querySelectorAll('[data-functional-selector="answer-sent-feedback"]').forEach(n=>n.remove());window.setQuestion('text',15);document.querySelector('[data-functional-selector="block-title"]').textContent=prompt;},prompt);
@@ -212,7 +216,7 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
   assert.equal(googleInjections,1,'missing receiver triggers one Google script injection');
   googleReaderVersion='0.1.0';
   await assert.rejects(bridge.request('search',negative),/google-reader-outdated/);
-  assert.equal(searchTabs.length,9);for(const tab of searchTabs){assert.equal(tab.windowId,9);assert.equal(tab.openerTabId,7);assert.equal(tab.active,false);assert.notEqual(tab.url,'about:blank');}
+  assert.equal(searchTabs.length,10);for(const tab of searchTabs){assert.equal(tab.windowId,9);assert.equal(tab.openerTabId,7);assert.equal(tab.active,false);assert.notEqual(tab.url,'about:blank');}
   await bridge.request('stop');
   assert.deepEqual(deletedHistory,searchTabs.map(tab=>tab.url));
   // A retained debugger must be acknowledged as a failed Stop, never hidden by a mode switch.

@@ -268,7 +268,7 @@ export class AppController extends EventEmitter {
           'media-required': 'Câu này đang được đánh dấu cần ảnh/âm thanh/video: bạn tự trả lời.' };
         this.log(reasons[value.manualReason] ?? 'Câu này chưa được nhận diện đầy đủ: bạn tự trả lời.', true);
       }
-      else if (result.status === 'submitted') this.log(`Đã gửi đáp án từ ${result.source === 'random' ? 'lựa chọn ngẫu nhiên' : result.source}: ${result.answer.ids ? q.options.filter(o => result.answer.ids.includes(o.id)).map(o => `${o.id} → ${o.text}`).join(' | ') : result.answer.text}.`);
+      else if (result.status === 'submitted') this.log(`Đã gửi đáp án từ ${result.source === 'random' ? 'lựa chọn ngẫu nhiên' : result.source}: ${result.answer.ids ? result.answer.ids.map(id => `${id} → ${q.options.find(o => o.id === id)?.text ?? id}`).join(' | ') : result.answer.text}.`);
       else this.log(`Xử lý câu: ${result.reason ?? result.status}.`);
     } catch { this.log('Không đọc được câu hiện tại; bạn tự trả lời câu này.', true); }
   }

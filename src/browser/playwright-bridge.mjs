@@ -111,7 +111,7 @@ export class PlaywrightBridge extends EventEmitter {
         if(data.blocked){this.notify('search-status',{sessionId:q.sessionId,questionId:q.questionId,stage:'blocked'});return null;}
         const blocks=data.blocks.filter(b=>b.kind==='ai-overview'),answer=matchPlaywrightEvidence(q,blocks);
         this.notify('search-status',{sessionId:q.sessionId,questionId:q.questionId,stage:answer?'matched':blocks.length?'ambiguous':'no-overview',excerpt:blocks[0]?.text.slice(0,800)??'',readerVersion:this.version});
-        if(answer){this.notify('search-evidence',{sessionId:q.sessionId,questionId:q.questionId,kind:'ai-overview',ids:answer.ids,texts:answer.ids?q.options.filter(o=>answer.ids.includes(o.id)).map(o=>o.text):[answer.text],excerpt:blocks[0]?.text.slice(0,800)??''});return answer;}
+        if(answer){this.notify('search-evidence',{sessionId:q.sessionId,questionId:q.questionId,kind:'ai-overview',ids:answer.ids,text:answer.text,texts:answer.ids?answer.ids.map(id=>q.options.find(o=>o.id===id)?.text??id):[answer.text],excerpt:blocks[0]?.text.slice(0,800)??''});return answer;}
         await pause(200);
       }
     }finally{signal.removeEventListener('abort',abort);if(page){this.searches.delete(page);await page.close().catch(()=>{});}}
@@ -139,7 +139,13 @@ export class PlaywrightBridge extends EventEmitter {
     try {
       await this.page.evaluate(()=>{window.__kahootExecuting=true;});await check();
       if(before.kind==='text') {
-        await this.page.locator('[data-functional-selector="text-answer-input"]').fill(answer.text,{timeout:1000});await check();
+        const input = this.page.locator('[data-functional-selector="text-answer-input"]');
+        const limit = await input.evaluate(node => node.maxLength, undefined, {timeout:1000});
+        if (limit >= 0 && answer.text.length > limit) throw new Error('text-too-long');
+        await check();
+        await input.fill(answer.text,{timeout:1000});
+        if (await input.inputValue({timeout:1000}) !== answer.text) throw new Error('text-unconfirmed');
+        await check();
         await click(this.page.locator('[data-functional-selector="text-answer-submit"]'));
       }else if(before.kind==='multiple') {
         for(const option of before.options){

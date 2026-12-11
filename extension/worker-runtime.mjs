@@ -228,7 +228,7 @@ async function search(q, signal) {
           if (answer) {
             event('search-evidence', { sessionId: sid, questionId: q.questionId,
               kind: 'ai-overview',
-              ids: answer.ids, text: answer.text, texts: answer.ids ? q.options.filter(o => answer.ids.includes(o.id)).map(o => o.text) : [answer.text],
+              ids: answer.ids, text: answer.text, texts: answer.ids ? answer.ids.map(id => q.options.find(o => o.id === id)?.text ?? id) : [answer.text],
               excerpt: overviews.find(b => JSON.stringify(matchEvidence(q,[b])) === JSON.stringify(answer))?.text.slice(0,800) ?? '' });
             return answer;
           }

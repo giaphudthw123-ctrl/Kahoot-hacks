@@ -21,3 +21,50 @@ test('Google typed answers preserve negative/decimal numbers and remove formatti
 test('typed-answer parser does not send an AI request for missing A/B/C/D choices as the answer',()=>{
  assert.equal(matchPlaywrightEvidence({kind:'text',prompt:'Điền chữ',options:[]},[{kind:'ai-overview',text:'Bạn chưa cung cấp các đáp án A, B, C, D.'}]),null);
 });
+
+test('Google maps a Vietnamese true/false verdict to the actual option IDs', () => {
+ const q = { kind: 'boolean', prompt: 'Mệnh đề về Keith Haring', options: [{id:'A',text:'Sai'}, {id:'B',text:'Đúng'}] };
+ const overview = text => ({ kind: 'ai-overview', text });
+ for (const text of ['AI Overview\nMệnh đề này là **đúng**.', 'Nhận định này là Đúng.\nGiải thích: ...', 'Kết luận: True']) {
+  assert.deepEqual(matchPlaywrightEvidence(q, [overview(text)]), {ids:['B']});
+ }
+ for (const text of ['Mệnh đề này là đúng hoặc sai.', 'Có thể đúng.', 'A. Đúng']) {
+  assert.equal(matchPlaywrightEvidence(q, [overview(text)]), null);
+ }
+ assert.equal(matchPlaywrightEvidence(q, [overview('Kết luận: True'), overview('Kết luận: False')]), null);
+ assert.match(new URL(playwrightSearchUrl(q)).searchParams.get('q'), /chỉ trả về Đúng hoặc Sai/i);
+});
+
+test('Google accepts a short typed answer after an explicit heading on its own line', () => {
+ const q = { kind: 'text', prompt: 'Nhập tên thành phố', options: [] };
+ const overview = text => ({kind:'ai-overview',text});
+ assert.deepEqual(matchPlaywrightEvidence(q,[overview('AI Overview\n**Đáp án:**\n**Hà Nội**\nGiải thích: Việt Nam.')]),{text:'Hà Nội'});
+ assert.equal(matchPlaywrightEvidence(q,[overview('Đáp án:\nGiải thích: Chưa rõ')]),null);
+});
+
+test('Google typed answers use one primary answer and preserve meaningful parentheses', () => {
+ const q = { kind: 'text', prompt: 'Bức họa huyền thoại này có tên là gì?', options: [] };
+ const answer = text => matchPlaywrightEvidence(q, [{ kind: 'ai-overview', text }]);
+ assert.deepEqual(answer('Thông tin tổng quan do AI tạo\nMona Lisa (hoặc La Gioconda).\nĐang tải...'), {text:'Mona Lisa'});
+ assert.deepEqual(answer('**Mona Lisa** (also known as La Gioconda).'), {text:'Mona Lisa'});
+ assert.deepEqual(answer('Fury (2014).'), {text:'Fury (2014)'});
+ assert.equal(answer('Mona Lisa hoặc The Last Supper'), null);
+ const query = new URL(playwrightSearchUrl(q)).searchParams.get('q');
+ assert.match(query, /Chỉ trả về đúng một đáp án/);
+ assert.match(query, /tên gọi khác/);
+});
+
+test('Google order accepts a complete sequence of labels and keeps the stated order', () => {
+ const q = {kind:'order', prompt:'Xếp theo thứ tự', options:[...options, {id:'D',text:'Four'}]};
+ const overview = text => ({kind:'ai-overview',text});
+ for (const text of ['Thứ tự đúng là: **d**, **b**, **a**, **c**.', 'Correct order: D B A C', 'D-B-A-C', 'DBAC', 'Kết quả:\nD → B → A → C']) {
+  assert.deepEqual(matchPlaywrightEvidence(q,[overview(text)]),{ids:['D','B','A','C']},text);
+ }
+ for (const text of ['D, D, A, C','D B A','D B A Z','Chọn D, sau đó B, A, C','D, B, A, C hoặc A, B, C, D']) {
+  assert.equal(matchPlaywrightEvidence(q,[overview(text)]),null,text);
+ }
+ assert.equal(matchPlaywrightEvidence(q,[overview('D B A C'),overview('A B C D')]),null);
+ const query=new URL(playwrightSearchUrl(q)).searchParams.get('q');
+ assert.match(query,/A, B, C, D/);
+ assert.match(query,/mỗi ký tự đúng một lần/i);
+});
