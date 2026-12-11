@@ -159,7 +159,7 @@
       if (message.type === 'confirm') {
         if (message.sessionId !== sessionId || message.transactionId !== executingTransactionId) throw new Error('not-claimed');
         const p = readPage();
-        respond({ ok: true, value: p.phase === 'waiting' }); return;
+        respond({ ok: true, value: p.answerAcknowledged === true }); return;
       }
       respond({ ok: false });
     } catch (error) { respond({ ok: false, error: /^[a-z-]{1,60}$/.test(error.message) ? error.message : 'page-action-unavailable' }); }

@@ -59,6 +59,15 @@ test('Playwright: real DOM/aria snapshot and trusted submissions for all five te
  await assert.rejects(bridge.request('submit',{...q,answer:{ids:['B']}}),/stale-question/);
  bridge.read=originalRead;
  q=await start('single');
+ await bridge.page.evaluate(()=>{
+  document.querySelector('[data-functional-selector="answer-1"]').onclick=()=>{
+   document.querySelector('#question').innerHTML='<h1 data-functional-selector="answer-result">Time’s up</h1>';
+  };
+ });
+ const answerCount=await bridge.page.evaluate(()=>window.results.length);
+ await assert.rejects(bridge.request('submit',{...q,answer:{ids:['B']}}),/submit-unconfirmed/);
+ assert.equal(await bridge.page.evaluate(()=>window.results.length),answerCount);
+ q=await start('single');
  await bridge.page.evaluate(()=>{const cover=document.createElement('div');cover.id='cover';cover.style.cssText='position:fixed;inset:0;background:white;z-index:9999';document.body.append(cover);});
  const count=await bridge.page.evaluate(()=>window.results.length);
  const submission=bridge.request('submit',{...q,answer:{ids:['B']}});const rejected=assert.rejects(submission,/command-cancelled|stale-question/);

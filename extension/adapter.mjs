@@ -13,7 +13,10 @@ const letter = n => String.fromCharCode(65 + n);
 
 export function readPage(doc = document) {
   if (first(doc, `${sel('game-pin-input')}, ${sel('username-input')}`)) return { phase: 'join', joinField: first(doc, sel('game-pin-input')) ? 'pin' : 'nickname' };
-  if (first(doc, `${sel('wait-for-next-question-page')}, ${sel('answer-sent-feedback')}, ${sel('answer-result')}`)) return { phase: 'waiting' };
+  // Results and waiting screens can also appear after a timeout. Only the
+  // visible answer-sent feedback acknowledges a submission.
+  if (first(doc, sel('answer-sent-feedback'))) return { phase: 'waiting', answerAcknowledged: true };
+  if (first(doc, `${sel('wait-for-next-question-page')}, ${sel('answer-result')}`)) return { phase: 'waiting' };
   if (first(doc, `${sel('question-intro')}`)) return { phase: 'intro' };
   // Only explicit question containers are fallback candidates; never guess from arbitrary page text.
   const title = first(doc, `${sel('block-title')},${sel('question-title')},[data-testid="question-title"],[data-testid="question-text"],[role="heading"][aria-label="Question"]`);
@@ -95,7 +98,7 @@ export function inspectorExpression() {
     const visible = ${visible.toString()};
     const readPage = ${readPage.toString()};
     const p = readPage();
-    return {phase:p.phase, kind:p.kind, prompt:p.prompt, options:p.options,
+    return {phase:p.phase, answerAcknowledged:p.answerAcknowledged, kind:p.kind, prompt:p.prompt, options:p.options,
       remainingMs:p.remainingMs, hasMedia:p.hasMedia, manualReason:p.manualReason,
       fingerprint:p.fingerprint};
   })()`;

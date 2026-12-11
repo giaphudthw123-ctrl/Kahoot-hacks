@@ -1,3 +1,11 @@
+# Kahoot Assistant 0.1.12 — Xác nhận đã gửi đáp án
+
+Khi câu vừa hết giờ, màn hình kết quả có thể xuất hiện dù trang chưa nhận đáp án. Extension và Playwright giờ chỉ ghi “Đã gửi” khi thấy xác nhận gửi trên trang. Nếu thiếu xác nhận, mục Lần xử lý gần nhất sẽ báo chưa xác nhận gửi.
+
+Ca hết giờ trong lúc bấm đã được tái hiện và kiểm tra trên Chromium với trang mô phỏng. Cập nhật cả app và extension 0.1.12 rồi tải lại tab Kahoot.
+
+---
+
 # Kahoot Assistant 0.1.11 — Nhập chữ và DOM trên tab Brave hiện tại
 
 - Sửa nhánh Google của Extension cho câu nhập chữ: hỏi nội dung đáp án, không yêu cầu A/B/C/D. Dùng chung parser nhiều dạng với Playwright; giữ số âm/thập phân và bỏ Markdown bọc ngoài.

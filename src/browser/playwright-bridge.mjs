@@ -168,7 +168,7 @@ export class PlaywrightBridge extends EventEmitter {
         await click(choice(id));
       }
       this.ensure(signal,sid);
-      for(let n=0;n<10;n++){const p=await this.read();this.ensure(signal,sid);if(p.phase==='waiting'){if(this.current)this.current.submitted=true;return {submitted:true};}await pause(100);}
+      for(let n=0;n<10;n++){const p=await this.read();this.ensure(signal,sid);if(p.answerAcknowledged===true){if(this.current?.id===claimed.id)this.current.submitted=true;return {submitted:true};}await pause(100);}
       throw new Error('submit-unconfirmed');
     }finally{this.executing=false;await this.page?.evaluate(()=>{window.__kahootExecuting=false;}).catch(()=>{});}
   }

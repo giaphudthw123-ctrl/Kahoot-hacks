@@ -228,6 +228,16 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
   let domQ=await domSnapshotPromise;assert.equal(domQ.source,'content');assert.equal(worker.status().debuggerAttached,false);
   // The original fixture rejects untrusted DOM clicks. Do not claim a successful submission.
   await assert.rejects(bridge.request('submit',{sessionId:'dom-session',questionId:domQ.questionId,transactionId:'dom-rejected',answer:{ids:['B']}}),/submit-unconfirmed/);
+  const expiredSnapshot = waitForEvent(e=>e.name==='snapshot'&&e.value.prompt==='Question expires while clicking');
+  await page.evaluate(()=>{
+    window.setQuestion('single',15);
+    document.querySelector('[data-functional-selector="block-title"]').textContent='Question expires while clicking';
+    document.querySelector('[data-functional-selector="answer-1"]').onclick=()=>{
+      document.querySelector('#question').innerHTML='<h1 data-functional-selector="answer-result">Time’s up</h1>';
+    };
+  });
+  const expired=await expiredSnapshot;
+  await assert.rejects(bridge.request('submit',{sessionId:'dom-session',questionId:expired.questionId,transactionId:'dom-timeout',answer:{ids:['B']}}),/submit-unconfirmed/);
   for(const kind of ['single','boolean','multiple','text','order']){
     const pending=new Promise(resolve=>{const listener=e=>{if(e.name==='snapshot'&&e.value.kind===kind){bridge.off('event',listener);resolve(e.value);}};bridge.on('event',listener);});
     await page.evaluate(kind=>{
