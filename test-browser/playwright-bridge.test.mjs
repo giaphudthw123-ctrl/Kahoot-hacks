@@ -84,11 +84,19 @@ test('Playwright: real DOM/aria snapshot and trusted submissions for all five te
  await bridge.page.evaluate(() => {
   window.setQuestion('text',20);
   document.querySelector('[data-functional-selector="block-title"]').textContent = 'Bức họa huyền thoại này có tên là gì?';
-  document.querySelector('#question').insertAdjacentHTML('beforeend', '<button type="button" aria-label="Phóng to ảnh: Tranh"><img style="width:50px;height:50px" src="https://media.kahoot.it/mona-lisa.png"></button>');
+  document.querySelector('#question').insertAdjacentHTML('beforeend','<div data-functional-selector="media-container"><p>Đang tải ảnh</p></div>');
  });
  await bridge.request('start',{sessionId:'image-lens',answerMode:'google'});
+ const pendingImage = events.findLast(e=>e.name==='snapshot').value;
+ assert.equal(pendingImage.manualReason,'image-loading');
+ await bridge.page.evaluate(() => {
+  document.querySelector('[data-functional-selector="media-container"]').innerHTML =
+    '<img data-functional-selector="media-container__media-image" role="button" aria-label="Phóng to ảnh: Tranh" style="width:50px;height:50px" src="https://media.kahoot.it/mona-lisa.png">';
+ });
+ await bridge.page.waitForFunction(() => document.querySelector('[data-functional-selector="media-container__media-image"]').naturalWidth > 0);
+ for (let i=0;i<12&&!events.findLast(e=>e.name==='snapshot')?.value.imageUrl;i++) await new Promise(resolve=>setTimeout(resolve,80));
+ assert.equal(events.findLast(e=>e.name==='snapshot')?.value.imageUrl,'https://media.kahoot.it/mona-lisa.png');
  const image = events.findLast(e=>e.name==='snapshot').value;
- assert.equal(image.imageUrl,'https://media.kahoot.it/mona-lisa.png');
  const imageAnswer = await bridge.request('search',image,{signal:AbortSignal.timeout(3000)});
  assert.deepEqual(imageAnswer,{text:'Mona Lisa'});
  assert.equal(events.findLast(e=>e.name==='search-evidence').value.kind,'lens');

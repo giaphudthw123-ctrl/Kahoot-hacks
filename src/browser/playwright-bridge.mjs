@@ -59,6 +59,7 @@ export class PlaywrightBridge extends EventEmitter {
     try {
       const sid=this.sessionId,p=await this.read(),readWall=Date.now();
       if(!this.connected || sid!==this.sessionId)return;
+      if (p.phase === 'unknown' && this.current) return;
       const previous=this.phase;this.phase=p.phase;
       if(previous!==p.phase)this.notify('status',this.status());
       if(!this.running)return;

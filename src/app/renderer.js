@@ -43,10 +43,10 @@ function render(state) {
   $('read-options').replaceChildren(...(state.reading?.options ?? []).map(option => {
     const li = document.createElement('li'); li.textContent = `${option.id}. ${option.text}`; return li;
   }));
-  $('read-reason').textContent = state.reading?.manualReason ? `Lý do nhường: ${state.reading.manualReason}` : state.readError ? `Lỗi đọc: ${state.readError}` : '';
+  $('read-reason').textContent = state.reading?.manualReason === 'image-loading' ? 'Đang chờ ảnh câu hỏi' : state.reading?.manualReason ? `Lý do nhường: ${state.reading.manualReason}` : state.readError ? `Lỗi đọc: ${state.readError}` : '';
   const attempt = state.lastAttempt;
   $('attempt-question').textContent = attempt?.prompt ?? 'Chưa có câu hỏi.';
-  const status = { solving: 'Đang tìm đáp án', preparing: 'Đang gửi', submitted: 'Đã gửi (chưa xác minh đúng/sai)', cancelled: 'Đã hủy', failed: 'Gửi chưa được xác nhận', skipped: 'Đã bỏ qua', manual: 'Bạn tự trả lời' };
+  const status = { 'waiting-image': 'Đang chờ ảnh câu hỏi', solving: 'Đang tìm đáp án', preparing: 'Đang gửi', submitted: 'Đã gửi (chưa xác minh đúng/sai)', cancelled: 'Đã hủy', failed: 'Gửi chưa được xác nhận', skipped: 'Đã bỏ qua', manual: 'Bạn tự trả lời' };
   const source = { google: 'Google', api: 'API', random: 'Ngẫu nhiên vì hết hạn chờ' };
   const selectedAnswer = attempt?.answer?.ids ? attempt.answer.ids.map(id => `${id} → ${attempt.options.find(o => o.id === id)?.text ?? id}`).join(' | ') : attempt?.answer?.text ?? '';
   const reasons = { 'no-image-answer': 'Chưa có đáp án hợp lệ cho ảnh trước hạn', 'phase-waiting': 'Kahoot đã đóng câu khi app còn tìm đáp án', 'connection-lost': 'Kết nối gián đoạn', 'tab-loading': 'Tab Kahoot tải lại', 'deadline-no-valid-answer': 'Chưa có đáp án hợp lệ trước hạn', 'manual-answer': 'Bạn đã thao tác câu này' };

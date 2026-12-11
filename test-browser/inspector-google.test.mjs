@@ -9,6 +9,9 @@ test('0.1.2: real CDP reads English and boolean DOM despite footer and illustrat
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? (process.platform === 'win32' ? undefined : '/usr/bin/chromium'), headless: true });
   t.after(() => browser.close());
   const page = await browser.newPage();
+  await page.route('https://media.kahoot.it/example.png', route => route.fulfill({
+    contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7uoAAAAASUVORK5CYII=','base64'),
+  }));
   const cdp = await page.context().newCDPSession(page);
   const source = await fs.readFile('extension/adapter.mjs', 'utf8');
   await page.setContent('<style>button{display:block;padding:20px}img{width:50px;height:50px}</style><h1 data-testid="question-title">1. She _____ to school every morning at 7 a.m.</h1><div class="media-holder"><img alt="Theme"></div><div id="answers"></div><footer data-functional-selector="nickname">Hào Việt</footer><div data-functional-selector="question-countdown"><span>15 seconds remaining</span><span data-functional-selector="question-countdown__count">15</span></div>');
@@ -41,6 +44,11 @@ test('0.1.2: real CDP reads English and boolean DOM despite footer and illustrat
   await page.evaluate(() => {
     document.querySelector('h1').textContent = 'Bức họa huyền thoại này có tên là gì?';
     document.body.insertAdjacentHTML('beforeend', '<button aria-label="Phóng to ảnh: Portrait"><img src="https://media.kahoot.it/example.png"></button>');
+  });
+  await page.waitForFunction(() => document.querySelector('button img').naturalWidth > 0);
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend',
+      '<div data-functional-selector="question-image-with-effect" data-media-src="https://media.kahoot.it/example.png" style="width:50px;height:50px;background-image:url(https://media.kahoot.it/example.png)"></div>');
   });
   snapshot = await read();
   assert.equal(snapshot.imageUrl, 'https://media.kahoot.it/example.png');
@@ -95,15 +103,20 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
   const searchTabs=[],deletedHistory=[];
   let googleReaderVersion='0.1.2', firstRead=true, googleInjections=0, earlySearchBlocks=null, detachFailure=false;
   const debugCalls={attach:0,detach:0,command:0};
+  let pendingSearch = [], googleTabClosed = false;
   const chrome = {
     runtime:{id:extensionId,getManifest:()=>({version:'0.1.2'}),onMessage:event()},
     storage:{ local:{get:async()=>storage,set:async value=>Object.assign(storage,value)},session:{get:async()=>({}),set:async()=>{}} },
     scripting:{executeScript:async data=>{if(data.files.includes('google.js'))googleInjections++;}},
     history:{deleteUrl:async({url})=>deletedHistory.push(url)},
     windows:{get:async()=>({focused:windowFocused}),create:async()=>{throw new Error('must not create a window');}},
-    tabs:{ getZoom:async()=>1,query:async()=>[{id:7,url:'https://kahoot.it/join',title:'Kahoot'}],get:async id=>({id,active:id===7,windowId:9,url:id===8?'https://www.google.com/search?q=fixture':'https://kahoot.it/join',title:'Fixture'}),
+    tabs:{ getZoom:async()=>1,query:async()=>[{id:7,url:'https://kahoot.it/join',title:'Kahoot'}],get:async id=>{
+        if (id === 8 && googleTabClosed) throw new Error('No tab with id: 8.');
+        if (id === 8 && pendingSearch.length) return pendingSearch.shift();
+        return {id,active:id===7,windowId:9,url:id===8?'https://www.google.com/search?q=fixture':'https://kahoot.it/join',title:'Fixture'};
+      },
       create:async data=>{searchTabs.push(data);return {id:8};},
-      sendMessage:(_id,message)=>_id===8 ? (firstRead ? (firstRead=false,Promise.reject(new Error('Receiving end does not exist'))) : Promise.resolve({blocked:false,blocks:earlySearchBlocks ? (()=>{const blocks=earlySearchBlocks;earlySearchBlocks=null;return blocks;})() : googleBlocks,readerVersion:googleReaderVersion})) : page.evaluate(({message,extensionId})=>new Promise(resolve=>window.__contentHandlers[0](message,{id:extensionId},resolve)),{message,extensionId}),
+      sendMessage:(_id,message)=>_id===8 ? (pendingSearch.length || googleTabClosed || firstRead ? (firstRead=false,Promise.reject(new Error('Receiving end does not exist'))) : Promise.resolve({blocked:false,blocks:earlySearchBlocks ? (()=>{const blocks=earlySearchBlocks;earlySearchBlocks=null;return blocks;})() : googleBlocks,readerVersion:googleReaderVersion})) : page.evaluate(({message,extensionId})=>new Promise(resolve=>window.__contentHandlers[0](message,{id:extensionId},resolve)),{message,extensionId}),
       remove:async()=>{},onRemoved:ignoreEvent(),onUpdated:ignoreEvent() },
     debugger:{attach:async()=>{debugCalls.attach++;},detach:async()=>{debugCalls.detach++;if(detachFailure)throw new Error('detach denied');},sendCommand:(_source,method,params)=>{debugCalls.command++;return cdp.send(method,params);},onDetach:ignoreEvent()},
     alarms:{create:async()=>{},onAlarm:ignoreEvent()},
@@ -127,7 +140,7 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
   };
   const bridge = await new Bridge({port:0, mouseInput}).listen(); t.after(()=>bridge.close());
   const waitForEvent=predicate=>new Promise(resolve=>{const listener=e=>{if(predicate(e)){bridge.off('event',listener);resolve(e.value);}};bridge.on('event',listener);});
-  const mappingEvents=[];bridge.on('event',e=>{if(['search-evidence','choice-target'].includes(e.name))mappingEvents.push(e);});
+  const mappingEvents=[];bridge.on('event',e=>{if(['search-evidence','choice-target','phase','snapshot'].includes(e.name))mappingEvents.push(e);});
   class Socket extends WebSocket { constructor(url) {super(url,{origin:`chrome-extension://${extensionId}`});} }
   const worker=startWorker(chrome,Socket,{bridgeUrl:`ws://127.0.0.1:${bridge.port}/bridge`}); t.after(()=>worker.dispose());
   await new Promise(resolve=>setTimeout(resolve,20));
@@ -165,7 +178,19 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
       answers.append(button);
     }
   });
+  async function hideAndRestoreQuestion(question) {
+    const before = mappingEvents.length;
+    await page.evaluate(() => { document.querySelector('#question').style.display = 'none'; });
+    await new Promise(resolve => setTimeout(resolve,450));
+    await page.evaluate(() => { document.querySelector('#question').style.display = ''; });
+    const events = mappingEvents.slice(before);
+    assert.equal(events.some(event => event.name === 'phase' && event.value.phase === 'unknown'), false,
+      'A short render gap must not cancel the current question');
+    assert.equal(events.some(event => event.name === 'snapshot' && event.value.questionId === question.questionId), false,
+      'Restoring the same question must not create another attempt');
+  }
   const music=await musicSnapshot;
+  await hideAndRestoreQuestion(music);
   const timeUpdate=waitForEvent(e=>e.name==='question-time');
   await page.evaluate(()=>document.querySelector('[data-functional-selector="question-countdown"]').innerHTML='<span>12 seconds remaining</span><span data-functional-selector="question-countdown__count">12</span>');
   assert.equal((await timeUpdate).remainingMs,12000);
@@ -258,6 +283,17 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
   await page.evaluate(()=>window.setQuestion('single',15));
   await bridge.request('start',{sessionId:'mouse-session',pin:'',nickname:'',inputMode:'mouse'});
   let mouseQ=await mouseSnapshotPromise;assert.equal(mouseQ.source,'mouse');assert.equal(worker.status().debuggerAttached,false);
+  await hideAndRestoreQuestion(mouseQ);
+  googleReaderVersion = '0.1.2';
+  googleBlocks = [{kind:'ai-overview',text:'Đáp án đúng là B. Hà Nội.'}];
+  pendingSearch = [{id:8,status:'loading'}, {id:8,status:'loading',url:'about:blank'}];
+  assert.deepEqual(await bridge.request('search',mouseQ),{ids:['B']},
+    'Search must wait for a new background tab to commit its Google URL');
+  googleTabClosed = true;
+  const closed = waitForEvent(e => e.name === 'search-status' && e.value.stage === 'closed');
+  assert.equal(await bridge.request('search',mouseQ),null);
+  assert.equal((await closed).questionId,mouseQ.questionId);
+  googleTabClosed = false;
   windowFocused = false;
   const focusAttempt = {sessionId:'mouse-session',questionId:mouseQ.questionId,transactionId:'mouse-unfocused',answer:{ids:['B']}};
   await assert.rejects(bridge.request('submit',focusAttempt,{allowMouse:true}),/mouse-focus-required/);
@@ -288,6 +324,11 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
     },kind);
     mouseQ=await pending;
     const answer=kind==='text'?{text:'Hà Nội'}:kind==='order'?{ids:mouseQ.options.map(o=>o.id).reverse()}:kind==='multiple'?{ids:['B','C']}:{ids:['B']};
+    if (kind === 'text') {
+      googleBlocks = [{kind:'ai-overview',text:'Đáp án đúng là Hà Nội.'}];
+      pendingSearch = [{id:8,status:'loading'}];
+      assert.deepEqual(await bridge.request('search',mouseQ),answer);
+    }
     const result=await bridge.request('submit',{sessionId:'mouse-session',questionId:mouseQ.questionId,transactionId:`mouse-${kind}`,answer},{allowMouse:true});assert.equal(result.submitted,true);
     const received=await page.evaluate(()=>window.mouseResult);assert.equal(received.trusted,true);assert.equal(received.kind,kind);
     const expected=kind==='text'?['Hà Nội']:kind==='order'?answer.ids.map(id=>mouseQ.options.find(o=>o.id===id).text):answer.ids;assert.deepEqual(received.ids,expected);

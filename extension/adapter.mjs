@@ -40,7 +40,10 @@ export function readPage(doc = document) {
   const imageReference = /(?:trong|theo|nhìn|dựa vào|quan sát)\s+(?:bức\s+)?(?:hình|ảnh)|(?:bức (?:ảnh|họa|tranh)|hình ảnh|hình vẽ)[^.!?]{0,40}\s+này|(?:in|from|shown in|look at|according to)\s+(?:the\s+)?(?:image|picture|photo|diagram)|\b(?:this|the following) (?:image|painting|picture|photo|diagram)\b/iu.test(titleText);
   const otherMedia = /(?:nghe (?:đoạn|âm thanh|bài)|đoạn âm thanh|đoạn (?:video|phim)|xem video)|\b(?:listen to (?:the|this)|audio clip|watch (?:the|this) video|(?:this|the) video)\b/iu.test(titleText) ||
     Boolean(title?.querySelector('video,audio,canvas'));
+  const questionMedia = first(doc, sel('media-container'));
   const questionImages = shown(doc, [
+    'img[data-functional-selector="media-container__media-image"]',
+    '[data-functional-selector="question-image-with-effect"]',
     'img[data-functional-selector*="question-image"]',
     '[data-functional-selector*="question-image"] img',
     '[data-functional-selector*="question-media"] img',
@@ -56,9 +59,18 @@ export function readPage(doc = document) {
   const imageRequired = imageReference || Boolean(title?.querySelector('img')) ||
     (!titleText && questionImages.length > 0) ||
     (questionImages.length > 0 && /(?:này là gì|này tên gì|đây là gì|đây là ai|\bwhat is this|\bwho is this)/iu.test(titleText));
-  const imageUrl = imageRequired && !otherMedia && questionImages.length === 1 ?
-    (questionImages[0].currentSrc || questionImages[0].src || null) : null;
+  const imageSources = imageRequired && !otherMedia ? new Set(questionImages.map(node => {
+    if (node.tagName === 'IMG') {
+      return node.complete && node.naturalWidth > 0 ? node.currentSrc || node.src : null;
+    }
+    // The live controller can render the picture as CSS rather than an img.
+    const background = getComputedStyle(node).backgroundImage;
+    const renderedUrl = /^url\(["']?([^"']+?)["']?\)$/u.exec(background)?.[1];
+    return renderedUrl ? node.getAttribute('data-media-src') || renderedUrl : null;
+  }).filter(Boolean)) : new Set();
+  const imageUrl = imageSources.size === 1 ? imageSources.values().next().value : null;
   const hasMedia = otherMedia || (imageRequired && !imageUrl);
+  const imageLoading = imageRequired && !otherMedia && imageSources.size === 0 && Boolean(questionMedia || questionImages.length);
   let entries;
   if (cards.length) {
     const texts = cards.map(text), sorted = [...texts].sort();
@@ -78,8 +90,8 @@ export function readPage(doc = document) {
   const timerText = text(first(doc, sel('question-countdown__count')) ?? first(doc, sel('question-countdown')));
   const timer = /^\d+(?:[.,]\d+)?$/.test(timerText) ? Number(timerText.replace(',', '.')) * 1000 : null;
   const count = text(first(doc, sel('question-index-counter')));
-  const fingerprint = JSON.stringify([count, kind, titleText, imageUrl, entries.map(({ id, text }) => [id, text]).sort()]);
-  const manualReason = kind === 'survey' ? 'opinion-question' : hasMedia ? 'media-required' : !titleText && !imageUrl ? 'missing-question-text' : (kind === 'unsupported' || (kind !== 'text' && !entries.length)) ? 'missing-answer-text' : null;
+  const fingerprint = JSON.stringify([count, kind, titleText, imageUrl, imageLoading, entries.map(({ id, text }) => [id, text]).sort()]);
+  const manualReason = kind === 'survey' ? 'opinion-question' : imageLoading ? 'image-loading' : hasMedia ? 'media-required' : !titleText && !imageUrl ? 'missing-question-text' : (kind === 'unsupported' || (kind !== 'text' && !entries.length)) ? 'missing-answer-text' : null;
   return { phase: 'question', kind, prompt: titleText, options: entries.map(({ id, text }) => ({ id, text })),
     remainingMs: timer, hasMedia, mediaPresent, imageUrl, manualReason, fingerprint, entries, input,
   };

@@ -16,3 +16,11 @@
 - Khi một thẻ sắp xếp đổi chỗ, DOM có thể mất focus. Xác định lại đúng thẻ và kiểm tra số bước còn lại trước mỗi lần gửi ArrowUp. Đối chiếu thứ tự cuối cùng trước khi gửi.
 - Cursor có thể chưa cập nhật ngay sau SendInput. Chờ ngắn để xác nhận vị trí thực và kiểm tra lại tọa độ qua sự kiện chuột trong tab trước khi bấm.
 - Bản Windows cần adapter trong app.asar và thư mục extension cạnh exe. Kiểm tra cả hai vị trí trong ZIP.
+
+### Tab Google mới chưa có URL
+
+Ở chế độ SendInput, log có thể báo “Tab Google đã đóng” ngay sau “Đang tải Google”, dù ảnh chụp cho thấy câu và bốn lựa chọn đã được đọc. Tái hiện bằng tab nền tồn tại nhưng Brave chưa trả URL và bộ đọc Google chưa sẵn sàng.
+
+- Giữ tab trong thời gian tải, chờ URL Google thật rồi mới thử bộ đọc. Không xem URL trống hoặc trang `about:blank` lúc tải là bằng chứng tab đã đóng.
+- Chỉ báo “Tab đã đóng” khi Brave xác nhận không còn tab. Hủy tìm kiếm và dọn tab theo hạn câu như trước.
+- Kiểm thử hồi quy dùng chế độ SendInput với tab tải chậm, rồi kiểm tra riêng trường hợp tab thật sự đóng.

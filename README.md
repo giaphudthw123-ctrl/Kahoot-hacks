@@ -1,8 +1,22 @@
-> Bản 0.1.1 sửa mã cố định/copy, heartbeat/reconnect, nhận phòng đang mở và cấu hình API chưa lưu. Không có key vẫn Bắt đầu bằng Google; lỗi quota/xác thực tạm ngưng API đến khi đổi key hoặc test thành công. Cần cập nhật cả app lẫn extension.
+# Kahoot Assistant
 
-# Kahoot Assistant 0.1.1
+Ứng dụng Windows và extension Brave với ba chế độ điều khiển. Bản tải về hiện là bản thử nghiệm.
 
-App Windows (Electron) + extension Brave (Manifest V3), một người chơi. Có mã app, bridge xác thực, core, API adapter, Google nền và adapter DOM thử nghiệm. **Chưa nghiệm thu Windows/Brave/Kahoot thật.**
+## Tải trên GitHub
+
+1. Mở [Releases](https://github.com/giaphudthw123-ctrl/Kahoot-hacks/releases) và chọn bản có số phiên bản cao nhất.
+2. Mở **Assets** và tải tệp `Kahoot-Assistant-<phiên-bản>-Windows-x64.zip`. Gói này có cả app và extension.
+3. Giải nén toàn bộ, mở `Kahoot Assistant.exe` và nạp thư mục `extension` đi kèm theo [hướng dẫn cài đặt](USER_GUIDE.md#cài-trên-windows).
+
+### Tải bằng PowerShell
+
+Dán một dòng sau vào PowerShell để tải gói Windows của bản mới nhất đã có tệp tải về. ZIP được lưu trong thư mục đang mở trong PowerShell.
+
+```powershell
+$zip = (Invoke-RestMethod -Uri 'https://api.github.com/repos/giaphudthw123-ctrl/Kahoot-hacks/releases?per_page=30') | ForEach-Object { $_.assets } | Where-Object { $_.name -like 'Kahoot-Assistant-*-Windows-x64.zip' } | Select-Object -First 1; if (-not $zip) { throw 'Chưa có gói Windows trên GitHub Releases.' }; Invoke-WebRequest -Uri $zip.browser_download_url -OutFile $zip.name -UseBasicParsing
+```
+
+## Tài liệu
 
 - [Cài đặt và sử dụng](USER_GUIDE.md)
 - [Báo cáo kiểm chứng và giới hạn](VERIFICATION.md)

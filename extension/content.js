@@ -11,10 +11,12 @@
     if (!sessionId) return;
     const page = readPage();
     if (page.phase !== 'question') {
+      // A render gap can temporarily remove the controls of the current question.
+      // Keep the attempt alive until a known phase or a new question is visible.
+      if (page.phase === 'unknown' && current) return;
       if (page.phase !== lastPhase) send('phase', { sessionId, phase: page.phase });
       lastPhase = page.phase;
-      // Unknown may be a transient React render. Retain the old fingerprint until a known transition.
-      if (page.phase !== 'unknown') current = null;
+      current = null;
       return;
     }
     lastPhase = 'question';

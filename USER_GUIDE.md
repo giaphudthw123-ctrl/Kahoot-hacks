@@ -1,8 +1,12 @@
-# Hướng dẫn dùng bản thử nghiệm 0.2.0
+# Hướng dẫn dùng bản thử nghiệm 0.2.2
+
+## Tải xuống
+
+Mở [GitHub Releases](https://github.com/giaphudthw123-ctrl/Kahoot-hacks/releases), chọn **0.2.2** rồi tải `Kahoot-Assistant-0.2.2-Windows-x64.zip` trong **Assets**. Tệp ZIP có sẵn sau khi bản phát hành được đăng. [Lệnh tải bằng PowerShell](https://github.com/giaphudthw123-ctrl/Kahoot-hacks#tải-bằng-powershell) lưu ZIP vào thư mục hiện tại.
 
 ## Cài trên Windows
 
-1. Giải nén toàn bộ `Kahoot-Assistant-0.2.0-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
+1. Giải nén toàn bộ `Kahoot-Assistant-0.2.2-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
 2. Mở `Kahoot Assistant.exe`. Không cần cài Node.js để dùng gói Windows.
 3. Mở Brave → `brave://extensions` → Developer mode → **Load unpacked** → chọn thư mục `extension` nằm cạnh exe.
 4. Tải lại tab Kahoot nếu đã mở trước khi cài extension.

@@ -77,7 +77,7 @@ test('0.1.1: real bridge + mocked Chrome worker auto-select, heartbeat, drop/rec
   const session = controller.session;
   await waitFor(() => mock.starts.length === 1);
   bridge.client.terminate();
-  await waitFor(() => connections === 2 && controller.running && mock.starts.length === 2);
+  await waitFor(() => connections === 2 && controller.running && !controller.state.reconnecting && mock.starts.length === 2);
   assert.equal(controller.session, session);
   assert.equal(mock.starts[1], mock.starts[0]);
   assert.equal(controller.state.reconnecting, false);
@@ -86,7 +86,7 @@ test('0.1.1: real bridge + mocked Chrome worker auto-select, heartbeat, drop/rec
   mock.chrome.tabs.onUpdated.emit(7, { status: 'loading' });
   await waitFor(() => controller.state.reconnecting);
   mock.chrome.tabs.onUpdated.emit(7, { status: 'complete' });
-  await waitFor(() => controller.running && mock.starts.length === 3);
+  await waitFor(() => controller.running && !controller.state.reconnecting && mock.starts.length === 3);
   assert.equal(mock.starts[2], session, 'reload keeps the same session and its answer history');
   await mock.send('user-stop');
   await waitFor(() => !controller.wantRunning);

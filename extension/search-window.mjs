@@ -25,8 +25,15 @@ export class SearchTabs {
   }
   async track(id) {
     if (!this.owned.has(id)) return null;
+    let current;
+    try { current = await this.chrome.tabs.get(id); }
+    catch (error) {
+      // Only an explicit missing-tab error proves that the browser closed it.
+      return /no tab with id|invalid tab id/i.test(error.message ?? '') ? null : undefined;
+    }
+    if (!this.owned.has(id)) return null;
+    if (!current?.url) return current;
     try {
-      const current = await this.chrome.tabs.get(id);
       const candidate = new URL(current.url);
       const urls = this.urls.get(id);
       const initial = new URL(urls.values().next().value);
@@ -36,8 +43,8 @@ export class SearchTabs {
         (candidate.origin === initial.origin || (lensContext && (!previousContext || lensContext === previousContext)));
       if (isGoogleSearchPage(candidate) && (sameLens ||
           initial.searchParams.get('kahoot_assistant') === candidate.searchParams.get('kahoot_assistant'))) urls.add(candidate.href);
-      return current;
-    } catch { return null; }
+    } catch { /* The URL can be temporarily unavailable while the tab loads. */ }
+    return current;
   }
   async navigate(id, url, signal) {
     signal?.throwIfAborted();

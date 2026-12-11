@@ -27,7 +27,7 @@ export class AppController extends EventEmitter {
   }
   interruptAttempt(reason) {
     const attempt = this.state.lastAttempt;
-    if (attempt && ['solving','preparing'].includes(attempt.status)) this.recordAttempt(attempt.questionId, { status: 'cancelled', reason });
+    if (attempt && ['solving','preparing','waiting-image'].includes(attempt.status)) this.recordAttempt(attempt.questionId, { status: 'cancelled', reason });
   }
   configureApi(config) {
     this.apiBlocked = config.apiBlocked ?? null;
@@ -209,7 +209,7 @@ export class AppController extends EventEmitter {
     }
     if (name === 'search-status') {
       if (value.questionId !== this.state.reading?.questionId) return;
-      const messages = { loading: 'Đang tải Google.', 'no-overview': 'Chưa đọc được AI Overview; đang chờ kết quả rõ.', ambiguous: 'Đã đọc AI Overview nhưng chưa khớp được một đáp án duy nhất.', matched: 'Google đã khớp đáp án.', blocked: 'Google yêu cầu xác minh/đồng ý hoặc không truy cập được.', closed: 'Tab Google đã đóng trước khi có đáp án.', 'reader-unavailable': 'Bộ đọc Google chưa đồng bộ với extension; cập nhật extension rồi thử lại.' };
+      const messages = { 'lens-loading': 'Đang mở Google Lens với ảnh câu hỏi.', 'lens-followup': 'Đang tra câu hỏi trong phiên ảnh Google Lens.', loading: 'Đang tải Google.', 'no-overview': 'Chưa đọc được AI Overview; đang chờ kết quả rõ.', ambiguous: 'Đã đọc AI Overview nhưng chưa khớp được một đáp án duy nhất.', matched: 'Google đã khớp đáp án.', blocked: 'Google yêu cầu xác minh/đồng ý hoặc không truy cập được.', closed: 'Tab Google đã đóng trước khi có đáp án.', 'reader-unavailable': 'Bộ đọc Google chưa đồng bộ với extension; cập nhật extension rồi thử lại.' };
       if (!messages[value.stage]) return;
       const previous = this.state.lastAttempt?.googleStatus;
       this.recordAttempt(value.questionId, { googleStatus: value.stage, googleExcerpt: typeof value.excerpt === 'string' ? value.excerpt.slice(0,800) : '', googleReaderVersion: typeof value.readerVersion === 'string' ? value.readerVersion.slice(0,30) : null });
@@ -236,7 +236,8 @@ export class AppController extends EventEmitter {
       this.update({ readError: value.code }); return;
     }
     if (name === 'phase') {
-      if (value.phase !== 'question' && (value.phase !== 'waiting' || this.state.lastAttempt?.status === 'solving')) this.interruptAttempt(`phase-${value.phase}`);
+      if (value.phase === 'unknown' && this.state.reading) return;
+      if (value.phase !== 'question' && (value.phase !== 'waiting' || ['solving','waiting-image'].includes(this.state.lastAttempt?.status))) this.interruptAttempt(`phase-${value.phase}`);
       if (['ended', 'removed', 'lost'].includes(value.phase)) this.stop('Trận đã kết thúc hoặc không còn kết nối phòng.');
       else if (value.phase !== 'question') this.coordinator.phaseChanged(value.phase);
       if (value.phase !== 'question') this.update({ reading: null, readError: null });
@@ -267,6 +268,12 @@ export class AppController extends EventEmitter {
     };
     this.update({ readError: null, reading: { questionId: q.questionId, prompt: q.prompt, options: q.options, hasImage: imageAvailable, source: value.source === 'playwright' ? 'Playwright DOM + snapshot' : value.source === 'inspector' ? 'Inspector / CDP' : value.source === 'mouse' ? 'Brave · chuột thật' : 'Content DOM', manualReason: manualReason ?? null } });
     if (this.state.lastAttempt?.questionId !== q.questionId) this.update({ lastAttempt: { questionId: q.questionId, prompt: q.prompt, options: q.options, status: 'solving', source: null, googleStatus: null, googleExcerpt: '' } });
+    if (manualReason === 'image-loading') {
+      this.coordinator.stop('image-loading');
+      this.recordAttempt(q.questionId, { status: 'waiting-image' });
+      this.log('Đang chờ ảnh câu hỏi tải xong.');
+      return;
+    }
     this.log(`Đã đọc câu hỏi (${q.options.length} lựa chọn${imageAvailable ? ', có ảnh cần phân tích' : ''}). ${q.expiresAt == null ? 'Chờ tối đa 15 giây vì chưa đọc được đồng hồ.' : 'Chờ theo đồng hồ Kahoot.'} Đang tìm đáp án.`);
     const epoch = this.epoch;
     try {
@@ -275,7 +282,7 @@ export class AppController extends EventEmitter {
       this.recordAttempt(q.questionId, { status: result.status, source: result.source ?? this.state.lastAttempt?.source, answer: result.answer ?? this.state.lastAttempt?.answer, reason: result.source === 'random' ? 'deadline-no-valid-answer' : result.reason ?? null });
       if (result.status === 'manual') {
         const reasons = { 'opinion-question': 'Đây là câu khảo sát/ý kiến: bạn tự chọn.',
-          'missing-question-text': 'Chưa đọc được phần chữ câu hỏi từ tab Kahoot: bạn tự trả lời câu này.',
+          'missing-question-text': 'Tab người chơi chưa hiển thị câu hỏi. Nếu chỉ thấy nút hình, host cần bật Show questions on devices.',
           'missing-answer-text': 'Chưa đọc đủ chữ của các lựa chọn: bạn tự trả lời câu này.',
           'image-needs-api': 'Câu này cần đọc ảnh. Chọn chế độ có API và cấu hình model hỗ trợ ảnh.',
           'image-unavailable': 'Chưa đọc được ảnh câu hỏi từ nguồn Kahoot.',

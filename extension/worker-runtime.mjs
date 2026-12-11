@@ -208,7 +208,7 @@ async function search(q, signal) {
   try {
     ensure(signal, sid);
     const deadline = Date.now() + 120000;
-    let previousStage = '', lastExcerpt = '', lastReport = 0, readerVersion = null, injected = false;
+    let previousStage = '', lastExcerpt = '', lastReport = 0, readerVersion = null, injectedUrl = null;
     const report = (stage, blocks = []) => {
       const excerpt = (blocks.find(b => b.kind === 'ai-overview')?.text ?? '').slice(0,800);
       if (stage === previousStage && (excerpt === lastExcerpt || Date.now() - lastReport < 1000)) return;
@@ -258,11 +258,16 @@ async function search(q, signal) {
         if (error.message === 'google-reader-outdated') throw error;
         ensure(signal,sid);
         const current = await owner.track(tab.id);
-        if (!current) { report('closed'); return null; }
-        const url = new URL(current.url || 'https://www.google.com');
-        if (!isGoogleSearchPage(url)) { report('blocked'); return null; }
-        if (!injected) {
-          injected = true;
+        if (current === null) { report('closed'); return null; }
+        const url = current?.url;
+        if (!url || url === 'about:blank' || current.status === 'loading' ||
+            (current.pendingUrl && current.pendingUrl !== url)) {
+          await pause(200, signal);
+          continue;
+        }
+        if (!isGoogleSearchPage(new URL(url))) { report('blocked'); return null; }
+        if (injectedUrl !== url) {
+          injectedUrl = url;
           await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['google.js'] }).catch(() => {});
         }
       }
