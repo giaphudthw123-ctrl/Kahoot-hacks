@@ -1,8 +1,8 @@
-# Hướng dẫn dùng bản thử nghiệm 0.1.10
+# Hướng dẫn dùng bản thử nghiệm 0.1.11
 
 ## Cài trên Windows
 
-1. Giải nén toàn bộ `Kahoot-Assistant-0.1.10-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
+1. Giải nén toàn bộ `Kahoot-Assistant-0.1.11-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
 2. Mở `Kahoot Assistant.exe`. Không cần cài Node.js để dùng gói Windows.
 3. Mở Brave → `brave://extensions` → Developer mode → **Load unpacked** → chọn thư mục `extension` nằm cạnh exe.
 4. Tải lại tab Kahoot nếu đã mở trước khi cài extension.
@@ -135,3 +135,11 @@ Không dùng chrome.debugger của extension trong chế độ thử, nên khôn
 Bằng chứng tự động hiện tại dùng Chromium và DOM fixture có handler kiểm tra input trusted, không phải phòng Kahoot thật trên Brave của bạn. Chỉ coi kết quả tại máy bạn là nghiệm thu tương thích live.
 
 Cập nhật 0.1.10 xóa endpoint/model đã lưu từ các bản cũ một lần, chuyển Chỉ Google. Ghép nối và key mã hóa vẫn giữ. Muốn dùng API, tự nhập endpoint/model và key cho endpoint đó rồi bấm Lưu; các giá trị mới không bị xóa ở lần mở sau.
+
+## Dùng tab/profile Brave hiện tại không debugger — DOM thử 0.1.11
+
+Thoát app cũ từ menu khay, cập nhật cả app và extension, tải lại tab Kahoot. Tự vào phòng trong Brave đang dùng; popup chọn Kết nối tab này. Trong app bấm **Dùng tab hiện tại không debugger — DOM thử** rồi Bắt đầu. Chế độ được nhớ qua lần mở lại; không cần cửa sổ/profile Playwright riêng.
+
+App chỉ chuyển sau khi extension xác nhận dừng. Nếu báo chưa gỡ debugger, bấm Hủy trên thanh Brave hoặc tải lại extension. DOM thử không gọi debugger, nhưng input có thể không trusted; nếu trang không nhận thì app báo chưa xác nhận gửi, bạn tự làm câu đó. Không tự chuyển ngược sang debugger. Popup hiển thị DOM thử hay Extension debugger để phân biệt. Chọn Extension hiện tại vẫn có thanh debugger; Playwright vẫn mở phiên riêng. Không bảo đảm hết CAPTCHA.
+
+Câu nhập chữ nay hỏi nội dung thay vì A/B/C/D ở cả hai chế độ; Google không rõ thì bỏ qua theo deadline thay vì nhập một ký tự lựa chọn không có nghĩa.

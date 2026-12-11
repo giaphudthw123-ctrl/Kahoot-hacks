@@ -1,3 +1,7 @@
+## Cập nhật ưu tiên 0.1.11
+
+Theo BUGSPEC-0.1.11.md: Google typed answer dùng parser/query chung trong cả Extension/Playwright. Thêm Extension DOM thử trên tab hiện tại, không debugger, không spoof trusted; phải có xác nhận từ trang mới coi là gửi. Ghi nhớ mode và yêu cầu Stop ack trước chuyển. Chưa nghiệm thu phòng live vì host link yêu cầu đăng nhập. Ảnh/Lens đang ở bước spec, chưa bật trong bản này.
+
 ## Thử nghiệm ưu tiên 0.1.10
 
 Xem PLAYWRIGHT-PLAN.md: chế độ Playwright riêng có giao diện, DOM + ariaSnapshot, đủ 5 dạng chữ theo yêu cầu bổ sung; Extension vẫn mặc định. Giữ API/deadline, Google có reader/matcher dạng chữ; phiên riêng không dùng cookie/history cá nhân. Không gắn debugger extension, không cam kết Brave không hiển thị thông báo tự động hóa riêng. Phải phân biệt fixture và nghiệm thu live.

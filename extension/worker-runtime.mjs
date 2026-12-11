@@ -1,11 +1,11 @@
-import { searchUrl, matchEvidence } from './search.mjs';
+import { answerSearchUrl as searchUrl, matchGoogleAnswer as matchEvidence } from './google-answers.mjs';
 import { inspectorExpression } from './adapter.mjs';
 import { SearchTabs } from './search-window.mjs';
 
 export function startWorker(chrome, WebSocket, options = {}) {
 
 let socket, authenticated = false, selectedTab = null, sessionId = null, running = false, runAbort;
-let attached = false, joined = false, readRevision = 0, searchWindow = null, answerMode = 'both';
+let attached = false, detaching = false, joined = false, readRevision = 0, searchWindow = null, answerMode = 'both', inputMode = 'debugger';
 let stoppingTask = null, connectTask = null, selectionTask = null, reconnectTimer = null, heartbeatTimer = null;
 let selectedInfo = null, reconnectAttempt = 0, disposed = false, authBlocked = false;
 const reconnectDelays = options.reconnectDelays ?? [1000, 2000, 5000, 10000, 30000];
@@ -14,7 +14,7 @@ function statusSnapshot() {
   return { connected: authenticated && socket?.readyState === WebSocket.OPEN,
     selected: Number.isInteger(selectedTab) && Boolean(selectedInfo), tabId: selectedTab,
     title: selectedInfo?.title ?? '', phase: selectedInfo?.phase ?? 'unknown', joinField: selectedInfo?.joinField,
-    running, protocol: 2, version: chrome.runtime.getManifest().version };
+    running, inputMode, debuggerAttached: attached, protocol: 2, version: chrome.runtime.getManifest().version };
 }
 function scheduleReconnect() {
   if (disposed || authBlocked || reconnectTimer) return;
@@ -116,7 +116,8 @@ async function stop() {
     for (const job of requests.values()) if (job.method !== 'stop') job.abort.abort();
     if (selectedTab != null) await page({ type: 'deactivate' }).catch(() => {});
     if (attached) {
-      attached = false; await chrome.debugger.detach({ tabId: selectedTab }).catch(() => {});
+      detaching=true;
+      try{await chrome.debugger.detach({tabId:selectedTab});attached=false;}catch(error){if(/not attached/i.test(error.message??''))attached=false;}finally{detaching=false;}
     }
     const owner = searchWindow; searchWindow = null;
     await owner?.close();
@@ -164,6 +165,7 @@ async function joinRoom(params, signal) {
 async function start(params, signal) {
   if (stoppingTask) await stoppingTask;
   signal?.throwIfAborted();
+  if(attached)throw new Error('debugger-detach-failed');
   if (!authenticated || selectedTab == null || running || typeof params.sessionId !== 'string' ||
       typeof params.pin !== 'string' || typeof params.nickname !== 'string') throw new Error('invalid-start');
   const tab = await chrome.tabs.get(selectedTab);
@@ -173,12 +175,14 @@ async function start(params, signal) {
   if (params.resume && !inRoom) throw new Error('resume-needs-room');
   if (!inRoom && ((initial.joinField !== 'nickname' && !/^\d{4,12}$/.test(params.pin)) || !params.nickname.trim())) throw new Error('invalid-player');
   selectedInfo = { title: tab.title ?? 'Kahoot', phase: initial.phase, joinField: initial.joinField };
+  inputMode = params.inputMode === 'dom' ? 'dom' : 'debugger';
+  if(inputMode==='dom'&&!inRoom)throw new Error('resume-needs-room');
   answerMode = ['google','api','both'].includes(params.answerMode) ? params.answerMode : 'both';
   searchWindow = answerMode === 'api' ? null : new SearchTabs(chrome, selectedTab, () => event('notice', { sessionId: params.sessionId, code: 'history-cleanup-failed' }));
   runAbort = new AbortController();
   const sid = params.sessionId; sessionId = sid; running = true;
   try {
-    await chrome.debugger.attach({ tabId: selectedTab }, '1.3'); attached = true;
+    if(inputMode!=='dom'){await chrome.debugger.attach({ tabId: selectedTab }, '1.3'); attached = true;}
     ensure(signal, sid);
     await page({ type: 'activate', sessionId: sid });
     void joinRoom(params, runAbort.signal).catch(async error => {
@@ -224,8 +228,8 @@ async function search(q, signal) {
           if (answer) {
             event('search-evidence', { sessionId: sid, questionId: q.questionId,
               kind: 'ai-overview',
-              ids: answer.ids, texts: q.options.filter(o => answer.ids.includes(o.id)).map(o => o.text),
-              excerpt: overviews.find(b => matchEvidence(q,[b])?.ids.join(',') === answer.ids.join(','))?.text.slice(0,800) ?? '' });
+              ids: answer.ids, text: answer.text, texts: answer.ids ? q.options.filter(o => answer.ids.includes(o.id)).map(o => o.text) : [answer.text],
+              excerpt: overviews.find(b => JSON.stringify(matchEvidence(q,[b])) === JSON.stringify(answer))?.text.slice(0,800) ?? '' });
             return answer;
           }
         }
@@ -257,7 +261,10 @@ async function submit(command, signal) {
       ensure(signal, sid);
       return page({ type: 'prepare', ...base, operation, part });
     };
-    if (inspect.kind === 'text') {
+    if(inputMode==='dom'){
+      const result=await page({type:'perform-dom',...base});
+      for(const target of result.targets??[])event('choice-target',{sessionId:sid,questionId:command.questionId,id:target.id,text:target.text});
+    }else if (inspect.kind === 'text') {
       const action = await prepare('text');
       await typeText(action.point, action.value, signal, sid);
       await pause(50, signal);
@@ -306,7 +313,7 @@ async function dispatch(message) {
     if (message.method === 'status') value = statusSnapshot();
     else if (message.method === 'select-active') value = await selectActive();
     else if (message.method === 'start') value = await start(message.params, signal);
-    else if (message.method === 'stop') { await stop(); value = { stopped: true }; }
+    else if (message.method === 'stop') { await stop(); value = { stopped: !attached, debuggerAttached: attached }; }
     else if (message.method === 'search') value = await search(message.params, signal);
     else if (message.method === 'submit') value = await submit(message.params, signal);
     else throw new Error('unknown-method');
@@ -370,6 +377,11 @@ async function forwardSnapshot(value) {
   const sid = sessionId, tabId = selectedTab, revision = ++readRevision;
   try {
     ensure(runAbort?.signal, sid);
+    if(inputMode==='dom'){
+      ensure(runAbort?.signal,sid);
+      if(selectedTab===tabId&&revision===readRevision)event('snapshot',{...value,source:'content',emittedWallMs:Date.now()});
+      return;
+    }
     const result = await chrome.debugger.sendCommand({ tabId }, 'Runtime.evaluate', {
       expression: inspectorExpression(), returnByValue: true,
     });
@@ -384,7 +396,7 @@ async function forwardSnapshot(value) {
     event('snapshot', { ...value, ...p, source: 'inspector', emittedWallMs: Date.now() });
   } catch {
     if (running && sid === sessionId && revision === readRevision) {
-      event('read-error', { sessionId: sid, code: 'inspector-unavailable' });
+      event('read-error', { sessionId: sid, code: inputMode==='dom'?'content-dom-unavailable':'inspector-unavailable' });
       await page({ type: 'retry-inspector', sessionId: sid, fingerprint: value.fingerprint }).catch(() => {});
     }
   }
@@ -410,7 +422,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (message.type === 'select') {
       await selectTab(message.tabId); return 'Đã kết nối tab Kahoot, app đã nhận trạng thái.';
     }
-    if (message.type === 'user-stop') { event('stopped', {}); await stop(); return 'Đã dừng chơi; kết nối app vẫn được giữ.'; }
+    if (message.type === 'user-stop') { event('stopped', {}); await stop(); if(attached)throw new Error('Chưa gỡ được debugger. Bấm Hủy trên thanh Brave hoặc tải lại extension.'); return 'Đã dừng chơi; kết nối app vẫn được giữ.'; }
     if (message.type === 'status') {
       if (!authenticated) { try { await connect(); } catch {} }
       return authenticated ? (selectedInfo ? 'Đã nối app và tab Kahoot.' : 'Đã nối app, chưa chọn tab Kahoot.') :
@@ -432,7 +444,7 @@ chrome.tabs.onUpdated.addListener((id, change) => {
   }
 });
 chrome.debugger.onDetach.addListener(source => {
-  if (source.tabId === selectedTab && attached) { attached = false; event('disconnected', { sessionId }); void stop(); }
+  if (source.tabId === selectedTab && attached) { attached = false; if(!detaching){event('disconnected', { sessionId }); void stop();} }
 });
 
 chrome.alarms?.onAlarm.addListener(alarm => {

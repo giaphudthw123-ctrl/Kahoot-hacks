@@ -82,7 +82,8 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
   await page.waitForFunction(()=>window.__contentHandlers.length===1);
   let googleBlocks=[{kind:'ai-overview',text:'✅ **A. Does, listen**'}];
   const searchTabs=[],deletedHistory=[];
-  let googleReaderVersion='0.1.2', firstRead=true, googleInjections=0, earlySearchBlocks=null;
+  let googleReaderVersion='0.1.2', firstRead=true, googleInjections=0, earlySearchBlocks=null, detachFailure=false;
+  const debugCalls={attach:0,detach:0,command:0};
   const chrome = {
     runtime:{id:extensionId,getManifest:()=>({version:'0.1.2'}),onMessage:event()},
     storage:{ local:{get:async()=>storage,set:async value=>Object.assign(storage,value)},session:{get:async()=>({}),set:async()=>{}} },
@@ -93,10 +94,11 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
       create:async data=>{searchTabs.push(data);return {id:8};},
       sendMessage:(_id,message)=>_id===8 ? (firstRead ? (firstRead=false,Promise.reject(new Error('Receiving end does not exist'))) : Promise.resolve({blocked:false,blocks:earlySearchBlocks ? (()=>{const blocks=earlySearchBlocks;earlySearchBlocks=null;return blocks;})() : googleBlocks,readerVersion:googleReaderVersion})) : page.evaluate(({message,extensionId})=>new Promise(resolve=>window.__contentHandlers[0](message,{id:extensionId},resolve)),{message,extensionId}),
       remove:async()=>{},onRemoved:ignoreEvent(),onUpdated:ignoreEvent() },
-    debugger:{attach:async()=>{},detach:async()=>{},sendCommand:(_source,method,params)=>cdp.send(method,params),onDetach:ignoreEvent()},
+    debugger:{attach:async()=>{debugCalls.attach++;},detach:async()=>{debugCalls.detach++;if(detachFailure)throw new Error('detach denied');},sendCommand:(_source,method,params)=>{debugCalls.command++;return cdp.send(method,params);},onDetach:ignoreEvent()},
     alarms:{create:async()=>{},onAlarm:ignoreEvent()},
   };
   const bridge = await new Bridge({port:0}).listen(); t.after(()=>bridge.close());
+  const waitForEvent=predicate=>new Promise(resolve=>{const listener=e=>{if(predicate(e)){bridge.off('event',listener);resolve(e.value);}};bridge.on('event',listener);});
   const mappingEvents=[];bridge.on('event',e=>{if(['search-evidence','choice-target'].includes(e.name))mappingEvents.push(e);});
   class Socket extends WebSocket { constructor(url) {super(url,{origin:`chrome-extension://${extensionId}`});} }
   const worker=startWorker(chrome,Socket,{bridgeUrl:`ws://127.0.0.1:${bridge.port}/bridge`}); t.after(()=>worker.dispose());
@@ -108,7 +110,7 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
   await bridge.request('stop');
   // Start directly at nickname. An overlong name is rejected with its limit, connection survives.
   await page.evaluate(()=>nickname());
-  const errorPromise=new Promise(resolve=>bridge.on('event',e=>{if(e.name==='join-error')resolve(e.value);}));
+  const errorPromise=waitForEvent(e=>e.name==='join-error');
   await bridge.request('start',{sessionId:'too-long',pin:'',nickname:'1234567890123456'});
   assert.deepEqual(await errorPromise,{sessionId:'too-long',code:'nickname-too-long',maxLength:15});
   assert.equal(bridge.connected,true);
@@ -118,11 +120,11 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
   await page.waitForFunction(()=>window.joined.length===3);
   assert.equal(await page.evaluate(()=>window.joined.at(-1).value),'Hào Việt');
   // Verify a real content snapshot actually passes through worker Runtime.evaluate.
-  const snapshotPromise=new Promise(resolve=>bridge.on('event',e=>{if(e.name==='snapshot')resolve(e.value);}));
+  const snapshotPromise=waitForEvent(e=>e.name==='snapshot');
   await page.evaluate(()=>window.setQuestion('single'));
   const snapshot=await snapshotPromise;
   assert.equal(snapshot.source,'inspector'); assert.equal(snapshot.prompt,'Thủ đô Việt Nam là gì?'); assert.equal(snapshot.options.length,3);
-  const musicSnapshot = new Promise(resolve=>bridge.on('event',e=>{if(e.name==='snapshot' && e.value.prompt.startsWith('7.'))resolve(e.value);}));
+  const musicSnapshot = waitForEvent(e=>e.name==='snapshot' && e.value.prompt.startsWith('7.'));
   await page.evaluate(()=>{
     window.setQuestion('single',20);
     document.querySelector('[data-functional-selector="block-title"]').textContent='7. _____ she _____ to music every evening?';
@@ -136,7 +138,7 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
     }
   });
   const music=await musicSnapshot;
-  const timeUpdate=new Promise(resolve=>bridge.on('event',e=>{if(e.name==='question-time')resolve(e.value);}));
+  const timeUpdate=waitForEvent(e=>e.name==='question-time');
   await page.evaluate(()=>document.querySelector('[data-functional-selector="question-countdown"]').innerHTML='<span>12 seconds remaining</span><span data-functional-selector="question-countdown__count">12</span>');
   assert.equal((await timeUpdate).remainingMs,12000);
   const answer=await bridge.request('search',music);
@@ -145,7 +147,7 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
   assert.equal(submitted.submitted,true);
   assert.equal(await page.evaluate(()=>window.musicSelection),0,'Google A must click Does, listen even if A is rendered last');
   googleBlocks=[{kind:'ai-overview',text:'Đáp án đúng là B. am, going.\nI am not going to school today because I’m sick.'}];
-  const negativeSnapshot=new Promise(resolve=>bridge.on('event',e=>{if(e.name==='snapshot'&&e.value.prompt.startsWith('8.'))resolve(e.value);}));
+  const negativeSnapshot=waitForEvent(e=>e.name==='snapshot'&&e.value.prompt.startsWith('8.'));
   await page.evaluate(()=>{
     document.querySelectorAll('[data-functional-selector="answer-sent-feedback"]').forEach(n=>n.remove());
     window.setQuestion('single',15);
@@ -176,7 +178,7 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
     googleBlocks=(await googleDocument.evaluate(()=>window.aiReader.readSearchPage())).blocks;
     assert.deepEqual(matchEvidence({kind:'single',prompt:item.prompt,options:item.choices.map((text,index)=>({id:String.fromCharCode(65+index),text}))},googleBlocks),{ids:[item.id]},'rendered AI text must retain the answer lines');
     earlySearchBlocks=item.early ?? null;
-    const nextSnapshot=new Promise(resolve=>bridge.on('event',e=>{if(e.name==='snapshot'&&e.value.prompt===item.prompt)resolve(e.value);}));
+    const nextSnapshot=waitForEvent(e=>e.name==='snapshot'&&e.value.prompt===item.prompt);
     await page.evaluate(item=>{
       document.querySelectorAll('[data-functional-selector="answer-sent-feedback"]').forEach(n=>n.remove());window.setQuestion('single',15);
       document.querySelector('[data-functional-selector="block-title"]').textContent=item.prompt;
@@ -195,11 +197,56 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
     const target=mappingEvents.findLast(e=>e.name==='choice-target'&&e.value.questionId===currentQuestion.questionId).value;
     assert.deepEqual(evidence.ids,[item.id]);assert.equal(target.id,item.id);assert.equal(target.text,item.choices[item.index]);
   }
+  for (const typed of ['Hà Nội','-12.34']) {
+    googleBlocks=[{kind:'ai-overview',text:`Thông tin tổng quan do AI tạo\nĐáp án đúng là: **${typed}**`}];
+    const prompt=`Nhập đáp án bằng chữ hoặc số ${typed}`;
+    const pending=new Promise(resolve=>{const listener=e=>{if(e.name==='snapshot'&&e.value.prompt===prompt){bridge.off('event',listener);resolve(e.value);}};bridge.on('event',listener);});
+    await page.evaluate(prompt=>{document.querySelectorAll('[data-functional-selector="answer-sent-feedback"]').forEach(n=>n.remove());window.setQuestion('text',15);document.querySelector('[data-functional-selector="block-title"]').textContent=prompt;},prompt);
+    const q=await pending,answer=await bridge.request('search',q);assert.deepEqual(answer,{text:typed});
+    assert.doesNotMatch(new URL(searchTabs.at(-1).url).searchParams.get('q'),/A, B, C, D/);
+    await bridge.request('submit',{sessionId:'nickname-only',questionId:q.questionId,transactionId:`typed-${typed}`,answer});
+    const result=await page.evaluate(()=>window.results.at(-1));assert.equal(result.trusted,true);assert.deepEqual(result.ids,[typed]);
+    assert.equal(mappingEvents.findLast(e=>e.name==='search-evidence'&&e.value.questionId===q.questionId).value.text,typed);
+  }
   await googleDocument.close();
   assert.equal(googleInjections,1,'missing receiver triggers one Google script injection');
   googleReaderVersion='0.1.0';
   await assert.rejects(bridge.request('search',negative),/google-reader-outdated/);
-  assert.equal(searchTabs.length,7);for(const tab of searchTabs){assert.equal(tab.windowId,9);assert.equal(tab.openerTabId,7);assert.equal(tab.active,false);assert.notEqual(tab.url,'about:blank');}
+  assert.equal(searchTabs.length,9);for(const tab of searchTabs){assert.equal(tab.windowId,9);assert.equal(tab.openerTabId,7);assert.equal(tab.active,false);assert.notEqual(tab.url,'about:blank');}
   await bridge.request('stop');
   assert.deepEqual(deletedHistory,searchTabs.map(tab=>tab.url));
+  // A retained debugger must be acknowledged as a failed Stop, never hidden by a mode switch.
+  await page.evaluate(()=>window.setQuestion('single',15));
+  await bridge.request('start',{sessionId:'detach-test',pin:'',nickname:''});
+  detachFailure=true;assert.equal((await bridge.request('stop')).stopped,false);assert.equal(worker.status().debuggerAttached,true);
+  await assert.rejects(bridge.request('start',{sessionId:'must-not-dom',pin:'',nickname:'',inputMode:'dom'}),/debugger-detach-failed/);
+  detachFailure=false;assert.equal((await bridge.request('stop')).stopped,true);
+  const debugBaseline={...debugCalls};
+  const domSnapshotPromise=new Promise(resolve=>{const listener=e=>{if(e.name==='snapshot'&&e.value.sessionId==='dom-session'){bridge.off('event',listener);resolve(e.value);}};bridge.on('event',listener);});
+  await page.evaluate(()=>window.setQuestion('single',15));
+  await bridge.request('start',{sessionId:'dom-session',pin:'',nickname:'',inputMode:'dom'});
+  let domQ=await domSnapshotPromise;assert.equal(domQ.source,'content');assert.equal(worker.status().debuggerAttached,false);
+  // The original fixture rejects untrusted DOM clicks. Do not claim a successful submission.
+  await assert.rejects(bridge.request('submit',{sessionId:'dom-session',questionId:domQ.questionId,transactionId:'dom-rejected',answer:{ids:['B']}}),/submit-unconfirmed/);
+  for(const kind of ['single','boolean','multiple','text','order']){
+    const pending=new Promise(resolve=>{const listener=e=>{if(e.name==='snapshot'&&e.value.kind===kind){bridge.off('event',listener);resolve(e.value);}};bridge.on('event',listener);});
+    await page.evaluate(kind=>{
+      document.querySelectorAll('[data-functional-selector="answer-sent-feedback"]').forEach(n=>n.remove());window.setQuestion(kind,15);
+      const save=(event,ids)=>{event.preventDefault();window.domResult={kind,ids,trusted:event.isTrusted};const feedback=document.createElement('p');feedback.dataset.functionalSelector='answer-sent-feedback';feedback.textContent='Answer sent';document.querySelector('#question').append(feedback);};
+      if(kind==='single'||kind==='boolean')document.querySelectorAll('[data-functional-selector^="answer-"]').forEach((node,index)=>{node.onclick=event=>save(event,[String.fromCharCode(65+index)]);});
+      if(kind==='text')document.querySelector('[data-functional-selector="text-answer-submit"]').onclick=event=>save(event,[document.querySelector('[data-functional-selector="text-answer-input"]').value]);
+      if(kind==='multiple')document.querySelector('[data-functional-selector="multi-select-submit-button"]').onclick=event=>save(event,[...document.querySelectorAll('input[type="checkbox"]')].flatMap((node,index)=>node.checked?[String.fromCharCode(65+index)]:[]));
+      if(kind==='order'){
+        const cards=document.querySelector('#answers');for(const card of cards.children)card.onkeydown=event=>{if(event.key==='ArrowUp'&&card.previousElementSibling){cards.insertBefore(card,card.previousElementSibling);[...cards.children].forEach((node,index)=>node.dataset.functionalSelector=`draggable-jumble-card-${index}`);}};
+        document.querySelector('[data-functional-selector="jumble-submit-button"]').onclick=event=>save(event,[...cards.children].map(node=>node.textContent));
+      }
+    },kind);
+    domQ=await pending;
+    const answer=kind==='text'?{text:'Hà Nội'}:kind==='order'?{ids:domQ.options.map(o=>o.id).reverse()}:kind==='multiple'?{ids:['B','C']}:{ids:['B']};
+    const result=await bridge.request('submit',{sessionId:'dom-session',questionId:domQ.questionId,transactionId:`dom-${kind}`,answer});assert.equal(result.submitted,true);
+    const received=await page.evaluate(()=>window.domResult);assert.equal(received.trusted,false);assert.equal(received.kind,kind);
+    const expected=kind==='text'?['Hà Nội']:kind==='order'?answer.ids.map(id=>domQ.options.find(o=>o.id===id).text):answer.ids;assert.deepEqual(received.ids,expected);
+  }
+  await bridge.request('stop');assert.deepEqual(debugCalls,debugBaseline,'DOM mode must not attach, detach or send CDP commands');
+
 });

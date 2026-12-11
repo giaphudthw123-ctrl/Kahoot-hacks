@@ -157,6 +157,9 @@ test('Windows desktop: unsaved API form, encrypted persistence, answers, reconne
     assert.equal(vault.includes(dummyKey), false);
     assert.equal(vault.includes(code), false);
     assert.equal(typeof JSON.parse(vault).encrypted, 'string');
+    await page.locator('#use-dom').click();await page.waitForFunction(()=>document.querySelector('#browser-mode').value==='extension-dom');
+    await application.close();application=null;page=await launch();assert.equal((await readState(page)).browserMode,'extension-dom');
+    await page.selectOption('#browser-mode','extension');await page.waitForFunction(()=>document.querySelector('#browser-mode').value==='extension');
     const legacyVault=await application.evaluate(({safeStorage},vault)=>{
       const raw=JSON.parse(vault),config=JSON.parse(safeStorage.decryptString(Buffer.from(raw.encrypted,'base64')));
       delete config.providerFieldsResetV110;config.endpoint='https://legacy.example.test/v1';config.model='legacy';config.answerMode='both';
@@ -181,7 +184,7 @@ test('Windows desktop: unsaved API form, encrypted persistence, answers, reconne
       platform: process.platform, packaged: Boolean(process.env.KAHOOT_ELECTRON_PATH), status: 'passed',
       real: ['Electron Windows process', 'UI/preload/IPC', 'Windows safeStorage encrypt/decrypt after restart', 'clipboard', 'WebSocket bridge', 'main-process provider/arbiter'],
       fixtures: ['API responses', 'extension protocol peer', 'question snapshots', 'Google answer candidates'],
-      checked: ['legacy provider fields cleared once', 'later explicit provider save survives restart', 'playwright mode UI and runtime dependency', 'explicit save required', 'hotkey persistence', 'fixed code after process restart', 'Start in lobby without PIN', 'API answer', 'resume without duplicate', 'quota fallback', 'quota persistence', 'manual API re-enable', 'answer mode persistence', 'last attempt retained', 'endpoint key binding', 'close hides window'],
+      checked: ['browser mode persists and extension stop acknowledged', 'legacy provider fields cleared once', 'later explicit provider save survives restart', 'playwright mode UI and runtime dependency', 'explicit save required', 'hotkey persistence', 'fixed code after process restart', 'Start in lobby without PIN', 'API answer', 'resume without duplicate', 'quota fallback', 'quota persistence', 'manual API re-enable', 'answer mode persistence', 'last attempt retained', 'endpoint key binding', 'close hides window'],
       unverified: ['Brave MV3 extension installed on a user computer', 'real Kahoot room DOM', 'live Google Search', 'live user API', 'clicking Windows shell tray menu'],
     }, null, 2));
   });

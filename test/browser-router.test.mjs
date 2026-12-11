@@ -12,3 +12,11 @@ test('browser router isolates inactive transport events and routes commands only
  router.request('submit');assert.deepEqual(playwright.calls,['submit']);assert.throws(()=>router.select('bad'));
  await router.close();assert.equal(extension.connected,false);assert.equal(playwright.connected,false);
 });
+
+test('Playwright switch requires a successful extension Stop acknowledgement, and failure preserves current route',async()=>{
+ const extension=new Peer(),playwright=new Peer(),router=new BrowserRouter(extension,playwright);
+ extension.request=async method=>{extension.calls.push(method);return {stopped:true};};
+ await router.switchTo('playwright');assert.equal(router.mode,'playwright');assert.deepEqual(extension.calls,['stop']);
+ router.select('extension');extension.request=async()=>({stopped:false});await assert.rejects(router.switchTo('playwright'),/Chưa xác nhận/);assert.equal(router.mode,'extension');
+ const calls=[];extension.request=async(method,params)=>{calls.push({method,params});return {stopped:true};};await router.switchTo('extension-dom');await router.request('start',{sessionId:'dom-session'});assert.equal(calls.at(-1).params.inputMode,'dom');router.select('extension');await router.request('start',{sessionId:'debug-session'});assert.equal(calls.at(-1).params.inputMode,'debugger');
+});

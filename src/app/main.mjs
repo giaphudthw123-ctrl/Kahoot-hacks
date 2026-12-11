@@ -76,6 +76,8 @@ async function boot() {
   if (availableEncryption()) await persist();
   await bridge.listen();
   bridge = new BrowserRouter(bridge, new PlaywrightBridge({version:app.getVersion()}));
+  try { const mode=JSON.parse(await fs.readFile(path.join(app.getPath('userData'),'browser-mode.json'),'utf8'));if(['playwright','extension-dom'].includes(mode))await bridge.switchTo(mode); }catch{}
+
   controller = new AppController(bridge, { extensionVersion: app.getVersion() });
   controller.configureApi(saved);
   controller.on('api-blocked', code => {
@@ -113,13 +115,14 @@ async function boot() {
   const register = (channel, fn) => ipcMain.handle(channel, async (event, data) => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) throw new Error('IPC denied');
     try { return { ok: true, value: await fn(data) }; }
-    catch (error) { return { ok: false, error: ['start', 'save-config', 'test-api', 'save-hotkey', 'browser-mode', 'playwright-open', 'playwright-close'].includes(channel) ? readableError(error) : 'Thao tác không thành công.' }; }
+    catch (error) { return { ok: false, error: ['start', 'save-config', 'test-api', 'save-hotkey', 'browser-mode', 'use-dom', 'playwright-open', 'playwright-close'].includes(channel) ? readableError(error) : 'Thao tác không thành công.' }; }
   });
   register('state', () => publicState());
   register('browser-mode', async mode => {
     if(controller.running || controller.wantRunning)throw new Error('Bấm Dừng trước khi đổi chế độ trình duyệt.');
-    await controller.stopping; bridge.select(mode); emit(); return publicState();
+    await controller.stopping; await saveBrowserMode(mode); emit(); return publicState();
   });
+  register('use-dom', async () => { controller.stop('Đang dừng debugger để chuyển sang Extension DOM.');await controller.stopping;await saveBrowserMode('extension-dom');emit();return publicState(); });
   register('playwright-open', async () => {
     if(bridge.mode!=='playwright')throw new Error('Chọn chế độ Playwright trước.');
     await bridge.playwright.open(); emit(); return publicState();
@@ -227,4 +230,10 @@ function requireSavedConfiguration(data) {
       data.apiKey.trim() || (data.answerMode ?? 'both') !== (saved.answerMode ?? 'both')) {
     throw new Error('Cấu hình đã thay đổi. Bấm Lưu cấu hình trước khi Bắt đầu hoặc Kiểm tra API.');
   }
+}
+
+async function saveBrowserMode(mode) {
+  await bridge.switchTo(mode);
+  const file=path.join(app.getPath('userData'),'browser-mode.json');
+  await fs.mkdir(path.dirname(file),{recursive:true});await fs.writeFile(file+'.tmp',JSON.stringify(mode),{mode:0o600});await fs.rename(file+'.tmp',file);
 }

@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id);
 function render(state) {
   if (!state) return;
   $('app-state').textContent = state.connected ? 'App ↔ Brave: đã kết nối' : 'App ↔ Brave: đang chờ / tự nối lại';
-  $('tab-state').textContent = state.connected && state.selected ? `Tab đã nhận: ${state.title || 'Kahoot'} · ${state.running ? 'đang chơi' : state.phase}` : 'Tab Kahoot: chưa nhận';
+  $('tab-state').textContent = state.connected && state.selected ? `Tab đã nhận: ${state.title || 'Kahoot'} · ${state.running ? 'đang chơi' : state.phase} · ${state.running?(state.inputMode==='dom'?'DOM thử — không debugger':'Extension debugger'):'đã dừng'}` : 'Tab Kahoot: chưa nhận';
   $('version').textContent = `v${state.version}`;
 }
 async function send(type, data = {}) {

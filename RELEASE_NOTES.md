@@ -1,3 +1,15 @@
+# Kahoot Assistant 0.1.11 — Nhập chữ và DOM trên tab Brave hiện tại
+
+- Sửa nhánh Google của Extension cho câu nhập chữ: hỏi nội dung đáp án, không yêu cầu A/B/C/D. Dùng chung parser nhiều dạng với Playwright; giữ số âm/thập phân và bỏ Markdown bọc ngoài.
+- Thêm **Extension DOM — thử nghiệm, tab hiện tại** và nút chuyển nhanh. Dùng tab/profile Brave đang mở qua extension, không gọi debugger trong phiên DOM. Nếu Kahoot không nhận input DOM thì báo chưa xác nhận gửi; không tự bật debugger.
+- Xác nhận dừng/gỡ debugger trước chuyển, ghi nhớ chế độ qua restart, popup ghi rõ cơ chế đang dùng.
+
+94 unit/integration tests và browser/UI fixture đạt ở workspace. DOM được kiểm tra cả trang chấp nhận và trang từ chối input false; không coi đây là nghiệm thu live Kahoot. Windows native/packaged bắt buộc trước phát hành. Phòng host người dùng chọn vẫn yêu cầu đăng nhập Cloud Browser.
+
+Cập nhật **cả app và extension 0.1.11**, tải lại tab Kahoot. Trong app bấm **Dùng tab hiện tại không debugger — DOM thử**. Nếu app cũ còn ở khay, Thoát bản cũ trước khi mở exe mới. Không cam kết tránh CAPTCHA. Ảnh/Lens, video và âm thanh chưa triển khai trong bản này.
+
+---
+
 # Kahoot Assistant 0.1.10 — Thử Playwright + snapshot
 
 - Khi cập nhật, xóa endpoint/model cũ một lần và chuyển Chỉ Google; giữ ghép nối/key mã hóa. Giá trị tự nhập/Lưu sau đó vẫn giữ qua restart.

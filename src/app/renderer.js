@@ -9,6 +9,9 @@ function render(state) {
   $('browser-mode').value = state.browserMode ?? 'extension';
   $('browser-mode').disabled = state.running || state.reconnecting || busy;
   $('playwright-controls').hidden = !experimental;
+  $('use-dom').hidden = experimental || state.browserMode==='extension-dom'; $('use-dom').disabled=busy;
+  $('extension-debugger-note').hidden=experimental;
+  $('extension-debugger-note').textContent=state.browserMode==='extension-dom'?'Extension DOM không gắn debugger. Nếu Kahoot không nhận input DOM, app báo chưa xác nhận gửi; không tự bật debugger.':'Extension hiện tại dùng debugger. Để thử không debugger trên tab đang mở, bấm Dùng tab hiện tại không debugger — DOM thử.';
   $('playwright-open').disabled = busy || state.playwrightOpen;
   $('playwright-close').disabled = busy || !state.playwrightOpen;
   $('accessibility-snapshot').textContent = state.accessibilitySnapshot || 'Chưa có snapshot câu hỏi.';
@@ -45,7 +48,7 @@ function render(state) {
   const source = { google: 'Google', api: 'API', random: 'Ngẫu nhiên vì hết hạn chờ' };
   const selectedAnswer = attempt?.answer?.ids ? attempt.options.filter(o => attempt.answer.ids.includes(o.id)).map(o => `${o.id} → ${o.text}`).join(' | ') : attempt?.answer?.text ?? '';
   const reasons = { 'phase-waiting': 'Kahoot đã đóng câu khi app còn tìm đáp án', 'connection-lost': 'Kết nối gián đoạn', 'tab-loading': 'Tab Kahoot tải lại', 'deadline-no-valid-answer': 'Chưa có đáp án hợp lệ trước hạn', 'manual-answer': 'Bạn đã thao tác câu này' };
-  const submitErrors = { 'choice-target-mismatch': 'Vị trí nút không khớp lựa chọn', 'stale-question': 'Câu đã thay đổi trước khi gửi', 'question-unavailable': 'Câu không còn sẵn sàng', obscured: 'Nút bị che', 'not-interactable': 'Nút chưa sẵn sàng' };
+  const submitErrors = { 'submit-unconfirmed': 'Kahoot chưa xác nhận gửi. Nếu dùng DOM thử, trang có thể không nhận input; bạn tự trả lời câu này.', 'choice-target-mismatch': 'Vị trí nút không khớp lựa chọn', 'stale-question': 'Câu đã thay đổi trước khi gửi', 'question-unavailable': 'Câu không còn sẵn sàng', obscured: 'Nút bị che', 'not-interactable': 'Nút chưa sẵn sàng' };
   $('attempt-result').textContent = attempt ? [status[attempt.status] ?? attempt.status, source[attempt.source], selectedAnswer, reasons[attempt.reason] ?? attempt.reason, submitErrors[attempt.submitError] ?? attempt.submitError].filter(Boolean).join(' · ') : '';
   const googleStates = { loading: 'Đang tải', 'no-overview': 'Chưa đọc được AI Overview', ambiguous: 'AI Overview chưa khớp đáp án', matched: 'Đã khớp đáp án', blocked: 'Bị chặn/cần xác minh', closed: 'Tab đã đóng', 'reader-unavailable': 'Bộ đọc chưa đồng bộ' };
   $('attempt-google').textContent = attempt?.googleStatus ? `Google: ${googleStates[attempt.googleStatus] ?? attempt.googleStatus}${attempt.googleReaderVersion ? ` · Bộ đọc ${attempt.googleReaderVersion}` : ''}` : '';
@@ -156,3 +159,5 @@ $('browser-mode').addEventListener('change',async()=>{
 });
 $('playwright-open').addEventListener('click',async()=>{busy=true;if(latest)render(latest);const result=await action(window.kahootApp.openPlaywright());busy=false;if(result)render(result);else await sync();});
 $('playwright-close').addEventListener('click',async()=>{const result=await action(window.kahootApp.closePlaywright());if(result)render(result);});
+
+$('use-dom').addEventListener('click',async()=>{busy=true;if(latest)render(latest);const result=await action(window.kahootApp.useDom());busy=false;if(result)render(result);else await sync();});

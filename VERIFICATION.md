@@ -1,3 +1,13 @@
+# Kiểm chứng 0.1.11
+
+94 unit/integration tests. Google parser chung cho Extension/Playwright; text query không có yêu cầu A/B/C/D, typed Hà Nội/-12.34 đi qua worker và content submit. Negative decimal/Markdown/refusal cases. Stop acknowledgement false giữ mode cũ.
+
+DOM fixture: trang từ chối isTrusted:false phải trả submit-unconfirmed; trang chấp nhận DOM ghi input false và đúng đáp án cả single/boolean/multiple/text/order. So sánh tổng debugger attach/detach/command không tăng trong phiên DOM. Mô phỏng detach bị từ chối thì Stop trả stopped:false và DOM Start bị chặn; retry detach thành công mới bắt đầu DOM.
+
+Windows native/packaged kiểm tra nhớ DOM mode qua restart và runtime cũ còn nguyên. Cần đối chiếu run 0.1.11. Chưa có nghiệm thu live Brave/Kahoot: link host của bài người dùng cung cấp chuyển đăng nhập trong Cloud Browser; không có credential và không truy cập dữ liệu host ẩn. Không tuyên bố CAPTCHA được khắc phục.
+
+---
+
 # Kiểm chứng 0.1.10 — Playwright
 
 91 unit/integration tests đạt. Migration xóa endpoint/model cũ một lần; Windows native/packaged thêm fixture vault cũ để xác minh hai ô trống, pairing/key giữ, rồi nhập/lưu mới và restart vẫn giữ.  Browser fixture mới dùng Playwright thật/Chromium, không chrome.debugger extension: ariaSnapshot có câu; Google reader/matcher cho cả 5 dạng; trusted mouse/input/keyboard gửi đúng single/boolean/multiple/text/order; B được bấm đúng khi đảo DOM; manual/stale/Stop đang chờ actionability không gửi; resume cùng câu không giải lại; consent/CAPTCHA fixture trả blocked và đóng tab search.

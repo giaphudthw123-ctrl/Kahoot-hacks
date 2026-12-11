@@ -173,7 +173,7 @@ export class AppController extends EventEmitter {
     this.interruptAttempt(reason);
     ++this.epoch; this.wantRunning = false; this.running = false; this.coordinator?.stop(); this.session = null; this.resumePlayer = null;
     this.update({ running: false, reconnecting: false, reading: null, readError: null }); this.log(reason);
-    if (this.bridge.connected) this.stopping = this.bridge.request('stop', {}, { timeoutMs: 2000 }).catch(() => {});
+    if (this.bridge.connected) this.stopping = this.bridge.request('stop', {}, { timeoutMs: 2000 }).then(result => { if(result?.debuggerAttached) this.log('Chưa gỡ được debugger. Bấm Hủy trên thanh Brave hoặc tải lại extension.'); }).catch(() => {});
   }
   async onEvent({ name, value }) {
     if (name === 'status') { this.acceptStatus(value); return; }
@@ -211,7 +211,7 @@ export class AppController extends EventEmitter {
     if (name === 'search-evidence' || name === 'choice-target') {
       if (value.questionId !== this.state.reading?.questionId) return;
       this.recordAttempt(value.questionId, name === 'choice-target' ? { target: { id: value.id, text: value.text } } : { googleStatus: 'matched', googleExcerpt: typeof value.excerpt === 'string' ? value.excerpt.slice(0,800) : '', googleIds: value.ids });
-      const texts = name === 'choice-target' ? [`${value.id} → ${value.text}`] : (value.ids ?? []).map((id,i) => `${id} → ${value.texts?.[i] ?? ''}`);
+      const texts = name === 'choice-target' ? [`${value.id} → ${value.text}`] : typeof value.text === 'string' ? [value.text] : (value.ids ?? []).map((id,i) => `${id} → ${value.texts?.[i] ?? ''}`);
       this.log(`${name === 'choice-target' ? 'Nút chuẩn bị bấm' : value.kind === 'ai-overview' ? 'Google AI Overview trả' : 'Kết quả Google thường trả'}: ${texts.join(' | ').slice(0,1000)}`); return;
     }
     if (name === 'manual') { this.interruptAttempt('manual-answer'); this.coordinator.manualAnswer(); this.log('Bạn đã thao tác; nhường câu hiện tại cho bạn.'); return; }
@@ -225,7 +225,7 @@ export class AppController extends EventEmitter {
       this.interruptAttempt(value.code);
       this.coordinator.stop('inspector-read-error');
       this.update({ reading: null });
-      if (this.state.readError !== value.code) this.log(value.code === 'playwright-read-failed' ? 'Chưa đọc được DOM trong cửa sổ Playwright. Kiểm tra tab Kahoot của chế độ thử.' : value.code === 'inspector-mismatch' ? 'Inspector và bộ ánh xạ nút chưa khớp; chờ đọc lại, chưa bấm đáp án.' : 'Chưa đọc được DOM qua Inspector. Kiểm tra quyền debugger và tab Kahoot.');
+      if (this.state.readError !== value.code) this.log(value.code === 'content-dom-unavailable' ? 'Chưa đọc được DOM từ extension. Tải lại tab Kahoot rồi kết nối lại.' : value.code === 'playwright-read-failed' ? 'Chưa đọc được DOM trong cửa sổ Playwright. Kiểm tra tab Kahoot của chế độ thử.' : value.code === 'inspector-mismatch' ? 'Inspector và bộ ánh xạ nút chưa khớp; chờ đọc lại, chưa bấm đáp án.' : 'Chưa đọc được DOM qua Inspector. Kiểm tra quyền debugger và tab Kahoot.');
       this.update({ readError: value.code }); return;
     }
     if (name === 'phase') {

@@ -69,7 +69,7 @@ test('Electron UI: preload, state, config validation, code rotation and hide-on-
     if (message.type === 'authenticated') ws.send(JSON.stringify({ type: 'event', name: 'selected', value: { selected: true, protocol: 2, phase: 'lobby', title: 'Đã vào!', tabId: 7, version: state.value.appVersion } }));
     if (message.type === 'request' && message.method === 'start') sessionId = message.params.sessionId;
     if (message.type === 'request') ws.send(JSON.stringify({ type: 'response', id: message.id, ok: true,
-      value: message.method === 'status' ? { selected: true, protocol: 2, phase: 'lobby', title: 'Đã vào!', tabId: 7, version: state.value.appVersion } : { started: true } }));
+      value: message.method === 'status' ? { selected: true, protocol: 2, phase: 'lobby', title: 'Đã vào!', tabId: 7, version: state.value.appVersion } : message.method === 'stop' ? {stopped:true} : { started: true } }));
   });
   await new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
   ws.send(JSON.stringify({ type: 'auth', code }));
@@ -94,6 +94,10 @@ test('Electron UI: preload, state, config validation, code rotation and hide-on-
   await page.keyboard.press('Control+k');
   await page.waitForFunction(() => document.querySelector('#running').textContent === 'Đã dừng');
   assert.equal(ws.readyState, WebSocket.OPEN);
+  await page.locator('#use-dom').click();
+  await page.waitForFunction(()=>document.querySelector('#browser-mode').value==='extension-dom');
+  assert.equal((await page.evaluate(()=>window.kahootApp.state())).value.browserMode,'extension-dom');
+
 
   assert.equal(await application.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows().length), 2);
   await fs.mkdir('release', { recursive: true });
