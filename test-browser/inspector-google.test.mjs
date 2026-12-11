@@ -38,6 +38,17 @@ test('0.1.2: real CDP reads English and boolean DOM despite footer and illustrat
   assert.equal(snapshot.kind, 'boolean'); assert.equal(snapshot.hasMedia, false); assert.deepEqual(snapshot.options.map(o => o.text), ['Đúng', 'Sai']);
   await page.evaluate(() => document.querySelector('h1').textContent = 'Quan sát hình và chọn nguyên tố trong hình.');
   assert.equal((await read()).manualReason, 'media-required');
+  await page.evaluate(() => {
+    document.querySelector('h1').textContent = 'Bức họa huyền thoại này có tên là gì?';
+    document.body.insertAdjacentHTML('beforeend', '<button aria-label="Phóng to ảnh: Portrait"><img src="https://media.kahoot.it/example.png"></button>');
+  });
+  snapshot = await read();
+  assert.equal(snapshot.imageUrl, 'https://media.kahoot.it/example.png');
+  assert.equal(snapshot.manualReason, null);
+  await page.evaluate(() => document.querySelector('h1').textContent = 'Does she listen to music every evening?');
+  snapshot = await read();
+  assert.equal(snapshot.imageUrl, null);
+  assert.equal(snapshot.manualReason, null);
 });
 
 test('0.1.2: Google rendered AI Overview reader isolates answer, ignores query/hidden text and respects challenge', { timeout: 30000 }, async t => {
@@ -89,15 +100,32 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
     storage:{ local:{get:async()=>storage,set:async value=>Object.assign(storage,value)},session:{get:async()=>({}),set:async()=>{}} },
     scripting:{executeScript:async data=>{if(data.files.includes('google.js'))googleInjections++;}},
     history:{deleteUrl:async({url})=>deletedHistory.push(url)},
-    windows:{create:async()=>{throw new Error('must not create a window');}},
-    tabs:{ query:async()=>[{id:7,url:'https://kahoot.it/join',title:'Kahoot'}],get:async id=>({id,windowId:9,url:id===8?'https://www.google.com/search?q=fixture':'https://kahoot.it/join',title:'Fixture'}),
+    windows:{get:async()=>({focused:windowFocused}),create:async()=>{throw new Error('must not create a window');}},
+    tabs:{ getZoom:async()=>1,query:async()=>[{id:7,url:'https://kahoot.it/join',title:'Kahoot'}],get:async id=>({id,active:id===7,windowId:9,url:id===8?'https://www.google.com/search?q=fixture':'https://kahoot.it/join',title:'Fixture'}),
       create:async data=>{searchTabs.push(data);return {id:8};},
       sendMessage:(_id,message)=>_id===8 ? (firstRead ? (firstRead=false,Promise.reject(new Error('Receiving end does not exist'))) : Promise.resolve({blocked:false,blocks:earlySearchBlocks ? (()=>{const blocks=earlySearchBlocks;earlySearchBlocks=null;return blocks;})() : googleBlocks,readerVersion:googleReaderVersion})) : page.evaluate(({message,extensionId})=>new Promise(resolve=>window.__contentHandlers[0](message,{id:extensionId},resolve)),{message,extensionId}),
       remove:async()=>{},onRemoved:ignoreEvent(),onUpdated:ignoreEvent() },
     debugger:{attach:async()=>{debugCalls.attach++;},detach:async()=>{debugCalls.detach++;if(detachFailure)throw new Error('detach denied');},sendCommand:(_source,method,params)=>{debugCalls.command++;return cdp.send(method,params);},onDetach:ignoreEvent()},
     alarms:{create:async()=>{},onAlarm:ignoreEvent()},
   };
-  const bridge = await new Bridge({port:0}).listen(); t.after(()=>bridge.close());
+  let cursor, windowFocused = true, mouseMoves = 0;
+  const mouseInput = async action => {
+    if (action.type === 'move') {
+      ++mouseMoves;
+      const origin = await page.evaluate(() => {
+        const side = Math.max(0,(outerWidth - innerWidth) / 2);
+        return { x: screenX + side + 2, y: screenY + Math.max(0, outerHeight - innerHeight - side) + 3 };
+      });
+      cursor = { x: action.x - origin.x, y: action.y - origin.y };
+      await page.mouse.move(cursor.x, cursor.y);
+      return '1';
+    }
+    assert.equal(action.window, '1');
+    if (action.type === 'click') await page.mouse.click(cursor.x, cursor.y);
+    if (action.type === 'key') await page.keyboard.press(action.key === 'SelectAll' ? 'Control+a' : action.key);
+    if (action.type === 'text') await page.keyboard.insertText(action.text);
+  };
+  const bridge = await new Bridge({port:0, mouseInput}).listen(); t.after(()=>bridge.close());
   const waitForEvent=predicate=>new Promise(resolve=>{const listener=e=>{if(predicate(e)){bridge.off('event',listener);resolve(e.value);}};bridge.on('event',listener);});
   const mappingEvents=[];bridge.on('event',e=>{if(['search-evidence','choice-target'].includes(e.name))mappingEvents.push(e);});
   class Socket extends WebSocket { constructor(url) {super(url,{origin:`chrome-extension://${extensionId}`});} }
@@ -223,15 +251,18 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
   await page.evaluate(()=>window.setQuestion('single',15));
   await bridge.request('start',{sessionId:'detach-test',pin:'',nickname:''});
   detachFailure=true;assert.equal((await bridge.request('stop')).stopped,false);assert.equal(worker.status().debuggerAttached,true);
-  await assert.rejects(bridge.request('start',{sessionId:'must-not-dom',pin:'',nickname:'',inputMode:'dom'}),/debugger-detach-failed/);
+  await assert.rejects(bridge.request('start',{sessionId:'must-not-mouse',pin:'',nickname:'',inputMode:'mouse'}),/debugger-detach-failed/);
   detachFailure=false;assert.equal((await bridge.request('stop')).stopped,true);
   const debugBaseline={...debugCalls};
-  const domSnapshotPromise=new Promise(resolve=>{const listener=e=>{if(e.name==='snapshot'&&e.value.sessionId==='dom-session'){bridge.off('event',listener);resolve(e.value);}};bridge.on('event',listener);});
+  const mouseSnapshotPromise=new Promise(resolve=>{const listener=e=>{if(e.name==='snapshot'&&e.value.sessionId==='mouse-session'){bridge.off('event',listener);resolve(e.value);}};bridge.on('event',listener);});
   await page.evaluate(()=>window.setQuestion('single',15));
-  await bridge.request('start',{sessionId:'dom-session',pin:'',nickname:'',inputMode:'dom'});
-  let domQ=await domSnapshotPromise;assert.equal(domQ.source,'content');assert.equal(worker.status().debuggerAttached,false);
-  // The original fixture rejects untrusted DOM clicks. Do not claim a successful submission.
-  await assert.rejects(bridge.request('submit',{sessionId:'dom-session',questionId:domQ.questionId,transactionId:'dom-rejected',answer:{ids:['B']}}),/submit-unconfirmed/);
+  await bridge.request('start',{sessionId:'mouse-session',pin:'',nickname:'',inputMode:'mouse'});
+  let mouseQ=await mouseSnapshotPromise;assert.equal(mouseQ.source,'mouse');assert.equal(worker.status().debuggerAttached,false);
+  windowFocused = false;
+  const focusAttempt = {sessionId:'mouse-session',questionId:mouseQ.questionId,transactionId:'mouse-unfocused',answer:{ids:['B']}};
+  await assert.rejects(bridge.request('submit',focusAttempt,{allowMouse:true}),/mouse-focus-required/);
+  assert.equal(mouseMoves,0);
+  windowFocused = true;
   const expiredSnapshot = waitForEvent(e=>e.name==='snapshot'&&e.value.prompt==='Question expires while clicking');
   await page.evaluate(()=>{
     window.setQuestion('single',15);
@@ -241,12 +272,12 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
     };
   });
   const expired=await expiredSnapshot;
-  await assert.rejects(bridge.request('submit',{sessionId:'dom-session',questionId:expired.questionId,transactionId:'dom-timeout',answer:{ids:['B']}}),/submit-unconfirmed/);
+  await assert.rejects(bridge.request('submit',{sessionId:'mouse-session',questionId:expired.questionId,transactionId:'mouse-timeout',answer:{ids:['B']}},{allowMouse:true}),/submit-unconfirmed/);
   for(const kind of ['single','boolean','multiple','text','order']){
     const pending=new Promise(resolve=>{const listener=e=>{if(e.name==='snapshot'&&e.value.kind===kind){bridge.off('event',listener);resolve(e.value);}};bridge.on('event',listener);});
     await page.evaluate(kind=>{
       document.querySelectorAll('[data-functional-selector="answer-sent-feedback"]').forEach(n=>n.remove());window.setQuestion(kind,15);
-      const save=(event,ids)=>{event.preventDefault();window.domResult={kind,ids,trusted:event.isTrusted};const feedback=document.createElement('p');feedback.dataset.functionalSelector='answer-sent-feedback';feedback.textContent='Answer sent';document.querySelector('#question').append(feedback);};
+      const save=(event,ids)=>{event.preventDefault();window.mouseResult={kind,ids,trusted:event.isTrusted};const feedback=document.createElement('p');feedback.dataset.functionalSelector='answer-sent-feedback';feedback.textContent='Answer sent';document.querySelector('#question').append(feedback);};
       if(kind==='single'||kind==='boolean')document.querySelectorAll('[data-functional-selector^="answer-"]').forEach((node,index)=>{node.onclick=event=>save(event,[String.fromCharCode(65+index)]);});
       if(kind==='text')document.querySelector('[data-functional-selector="text-answer-submit"]').onclick=event=>save(event,[document.querySelector('[data-functional-selector="text-answer-input"]').value]);
       if(kind==='multiple')document.querySelector('[data-functional-selector="multi-select-submit-button"]').onclick=event=>save(event,[...document.querySelectorAll('input[type="checkbox"]')].flatMap((node,index)=>node.checked?[String.fromCharCode(65+index)]:[]));
@@ -255,12 +286,12 @@ test('0.1.2: actual worker, bridge, content script and CDP complete PIN → Hào
         document.querySelector('[data-functional-selector="jumble-submit-button"]').onclick=event=>save(event,[...cards.children].map(node=>node.textContent));
       }
     },kind);
-    domQ=await pending;
-    const answer=kind==='text'?{text:'Hà Nội'}:kind==='order'?{ids:domQ.options.map(o=>o.id).reverse()}:kind==='multiple'?{ids:['B','C']}:{ids:['B']};
-    const result=await bridge.request('submit',{sessionId:'dom-session',questionId:domQ.questionId,transactionId:`dom-${kind}`,answer});assert.equal(result.submitted,true);
-    const received=await page.evaluate(()=>window.domResult);assert.equal(received.trusted,false);assert.equal(received.kind,kind);
-    const expected=kind==='text'?['Hà Nội']:kind==='order'?answer.ids.map(id=>domQ.options.find(o=>o.id===id).text):answer.ids;assert.deepEqual(received.ids,expected);
+    mouseQ=await pending;
+    const answer=kind==='text'?{text:'Hà Nội'}:kind==='order'?{ids:mouseQ.options.map(o=>o.id).reverse()}:kind==='multiple'?{ids:['B','C']}:{ids:['B']};
+    const result=await bridge.request('submit',{sessionId:'mouse-session',questionId:mouseQ.questionId,transactionId:`mouse-${kind}`,answer},{allowMouse:true});assert.equal(result.submitted,true);
+    const received=await page.evaluate(()=>window.mouseResult);assert.equal(received.trusted,true);assert.equal(received.kind,kind);
+    const expected=kind==='text'?['Hà Nội']:kind==='order'?answer.ids.map(id=>mouseQ.options.find(o=>o.id===id).text):answer.ids;assert.deepEqual(received.ids,expected);
   }
-  await bridge.request('stop');assert.deepEqual(debugCalls,debugBaseline,'DOM mode must not attach, detach or send CDP commands');
+  await bridge.request('stop');assert.deepEqual(debugCalls,debugBaseline,'Mouse mode must not attach, detach or send CDP commands');
 
 });

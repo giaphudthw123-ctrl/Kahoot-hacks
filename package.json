@@ -1,6 +1,6 @@
 {
   "name": "kahoot-assistant",
-  "version": "0.1.12",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Ứng dụng Windows và extension Brave hỗ trợ Kahoot; bản thử nghiệm",
@@ -37,6 +37,7 @@
     "appId": "local.kahoot.assistant",
     "productName": "Kahoot Assistant",
     "asar": true,
+    "afterPack": "./scripts/copy-extension.mjs",
     "directories": {
       "output": "release"
     },
@@ -56,13 +57,6 @@
       "artifactName": "Kahoot-Assistant-${version}-Windows-${arch}.${ext}"
     },
     "extraFiles": [
-      {
-        "from": "extension",
-        "to": "extension",
-        "filter": [
-          "**/*"
-        ]
-      },
       {
         "from": "USER_GUIDE.md",
         "to": "HUONG-DAN.md"

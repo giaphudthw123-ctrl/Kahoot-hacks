@@ -148,3 +148,22 @@ test('0.1.7: upstream_busy is a transient service error, not an invalid key',asy
  const broken=createApiProvider({...config,fetchImpl:async()=>{throw new TypeError('private network detail');}});
  await assert.rejects(broken(question()),{code:'connection-error'});
 });
+
+test('image question sends only trusted Kahoot image bytes as multimodal content', async () => {
+  const requests = [];
+  const provider = createApiProvider({ ...config, fetchImpl: async (url, options) => {
+    requests.push({ url, options });
+    if (requests.length === 1) return new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/png' } });
+    return completion({ ids: ['B'] });
+  } });
+  const imageUrl = 'https://media.kahoot.it/image.png';
+  assert.deepEqual(await provider(question({ imageUrl })), { ids: ['B'] });
+  assert.equal(requests[0].url, imageUrl);
+  assert.equal(requests[0].options.headers, undefined);
+  assert.equal(requests[0].options.redirect, 'error');
+  const { messages } = JSON.parse(requests[1].options.body);
+  assert.equal(messages[1].content[0].type, 'text');
+  assert.deepEqual(messages[1].content[1], { type: 'image_url', image_url: { url: 'data:image/png;base64,AQID' } });
+  await assert.rejects(provider(question({ imageUrl: 'https://media.kahoot.it.example.test/image.png' })), /image-unavailable/);
+  assert.equal(requests.length, 2);
+});

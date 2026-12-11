@@ -3,12 +3,14 @@ import { access } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { inspectorExpression } from '../../extension/adapter.mjs';
+import { isGoogleSearchPage, lensPromptUrl, lensSearchUrl, matchesLensPrompt } from '../../extension/image-search.mjs';
+import { matchLensAnswer } from '../../extension/google-answers.mjs';
 import { readSearchPage } from '../../extension/google-reader.mjs';
 import { validateAnswer } from '../core/answers.mjs';
 import { playwrightSearchUrl, matchPlaywrightEvidence } from './google-answers.mjs';
 
 const roomPhases = ['lobby','question','waiting','intro'];
-const googleReader = `(${readSearchPage.toString()})()`;
+const googleReader = lens => `(${readSearchPage.toString()})(document, ${lens})`;
 const pause = ms => new Promise(resolve => setTimeout(resolve,ms));
 export async function findBrave(env = process.env, platform = process.platform) {
   const candidates = platform === 'win32' ? [env.PROGRAMFILES,env['PROGRAMFILES(X86)'],env.LOCALAPPDATA].filter(Boolean).map(root=>path.join(root,'BraveSoftware','Brave-Browser','Application','brave.exe')) : ['/usr/bin/brave-browser','/usr/bin/brave'];
@@ -98,21 +100,50 @@ export class PlaywrightBridge extends EventEmitter {
   }
   async search(q,signal) {
     if(this.answerMode==='api')throw new Error('google-disabled');
-    let page;
+    let page, lensContext;
+    const lens = Boolean(q.imageUrl);
     const abort=()=>{if(page)void page.close().catch(()=>{});};
     signal.addEventListener('abort',abort,{once:true});
     try {
       page=await this.context.newPage();this.searches.add(page);this.ensure(signal,q.sessionId);
       await this.page.bringToFront();
-      this.notify('search-status',{sessionId:q.sessionId,questionId:q.questionId,stage:'loading',readerVersion:this.version});
-      await page.goto(playwrightSearchUrl(q),{waitUntil:'domcontentloaded',timeout:15000});
+      this.notify('search-status',{sessionId:q.sessionId,questionId:q.questionId,stage:lens?'lens-loading':'loading',readerVersion:this.version});
+      const url = playwrightSearchUrl(q);
+      const prompt = new URL(url).searchParams.get('q');
+      await page.goto(lens ? lensSearchUrl(q.imageUrl) : url, { waitUntil:'domcontentloaded', timeout:15000 });
       while(true){
         this.ensure(signal,q.sessionId);
-        const data=await page.evaluate(googleReader);this.ensure(signal,q.sessionId);
+        const current = new URL(page.url());
+        if (!isGoogleSearchPage(current)) {
+          this.notify('search-status',{sessionId:q.sessionId,questionId:q.questionId,stage:'blocked'});
+          return null;
+        }
+        let data;
+        try { data = await page.evaluate(googleReader(lens)); }
+        catch (error) {
+          this.ensure(signal,q.sessionId);
+          if (!/execution context was destroyed|cannot find context/i.test(error.message)) throw error;
+          await pause(200); continue;
+        }
+        this.ensure(signal,q.sessionId);
         if(data.blocked){this.notify('search-status',{sessionId:q.sessionId,questionId:q.questionId,stage:'blocked'});return null;}
-        const blocks=data.blocks.filter(b=>b.kind==='ai-overview'),answer=matchPlaywrightEvidence(q,blocks);
-        this.notify('search-status',{sessionId:q.sessionId,questionId:q.questionId,stage:answer?'matched':blocks.length?'ambiguous':'no-overview',excerpt:blocks[0]?.text.slice(0,800)??'',readerVersion:this.version});
-        if(answer){this.notify('search-evidence',{sessionId:q.sessionId,questionId:q.questionId,kind:'ai-overview',ids:answer.ids,text:answer.text,texts:answer.ids?answer.ids.map(id=>q.options.find(o=>o.id===id)?.text??id):[answer.text],excerpt:blocks[0]?.text.slice(0,800)??''});return answer;}
+        if (lens && !lensContext) {
+          const next = lensPromptUrl(page.url(), prompt);
+          if (next) {
+            lensContext = new URL(next).searchParams.get('vsrid');
+            this.notify('search-status',{sessionId:q.sessionId,questionId:q.questionId,stage:'lens-followup',readerVersion:this.version});
+            await page.goto(next, {waitUntil:'domcontentloaded',timeout:15000});
+          }
+          await pause(200); continue;
+        }
+        if (lens && !matchesLensPrompt(page.url(), lensContext, prompt)) {
+          await pause(200); continue;
+        }
+        const blocks=data.blocks.filter(b=>b.kind==='ai-overview'),labels=data.labels??[];
+        const answer=lens?matchLensAnswer(q,blocks,labels):matchPlaywrightEvidence(q,blocks);
+        const excerpt=((lens && labels[0]) || blocks[0]?.text || '').slice(0,800);
+        this.notify('search-status',{sessionId:q.sessionId,questionId:q.questionId,stage:answer?'matched':blocks.length?'ambiguous':'no-overview',excerpt,readerVersion:this.version});
+        if(answer){this.notify('search-evidence',{sessionId:q.sessionId,questionId:q.questionId,kind:lens?'lens':'ai-overview',ids:answer.ids,text:answer.text,texts:answer.ids?answer.ids.map(id=>q.options.find(o=>o.id===id)?.text??id):[answer.text],excerpt});return answer;}
         await pause(200);
       }
     }finally{signal.removeEventListener('abort',abort);if(page){this.searches.delete(page);await page.close().catch(()=>{});}}

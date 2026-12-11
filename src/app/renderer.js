@@ -9,9 +9,11 @@ function render(state) {
   $('browser-mode').value = state.browserMode ?? 'extension';
   $('browser-mode').disabled = state.running || state.reconnecting || busy;
   $('playwright-controls').hidden = !experimental;
-  $('use-dom').hidden = experimental || state.browserMode==='extension-dom'; $('use-dom').disabled=busy;
   $('extension-debugger-note').hidden=experimental;
-  $('extension-debugger-note').textContent=state.browserMode==='extension-dom'?'Extension DOM không gắn debugger. Nếu Kahoot không nhận input DOM, app báo chưa xác nhận gửi; không tự bật debugger.':'Extension hiện tại dùng debugger. Để thử không debugger trên tab đang mở, bấm Dùng tab hiện tại không debugger — DOM thử.';
+  $('browser-mode').querySelector('[value="mouse"]').disabled = !state.mouseSupported;
+  $('extension-debugger-note').textContent = state.browserMode === 'mouse'
+    ? 'Đưa cửa sổ Brave và đúng tab Kahoot lên trước. App sẽ di chuyển chuột thật để trả lời.'
+    : 'Chế độ debugger hiển thị thanh gỡ lỗi của Brave.';
   $('playwright-open').disabled = busy || state.playwrightOpen;
   $('playwright-close').disabled = busy || !state.playwrightOpen;
   $('accessibility-snapshot').textContent = state.accessibilitySnapshot || 'Chưa có snapshot câu hỏi.';
@@ -36,7 +38,7 @@ function render(state) {
   $('running').textContent = state.reconnecting ? 'Đang nối lại' : state.running ? 'Đang chạy' : 'Đã dừng';
   $('running').classList.toggle('ok', state.running);
   $('message').textContent = state.message;
-  $('read-source').textContent = state.reading ? `Nguồn: ${state.reading.source} · ${state.reading.options.length} lựa chọn` : 'Chưa đọc câu hỏi hiện tại.';
+  $('read-source').textContent = state.reading ? `Nguồn: ${state.reading.source} · ${state.reading.options.length} lựa chọn${state.reading.hasImage ? ' · có ảnh' : ''}` : 'Chưa đọc câu hỏi hiện tại.';
   $('read-question').textContent = state.reading?.prompt ?? '';
   $('read-options').replaceChildren(...(state.reading?.options ?? []).map(option => {
     const li = document.createElement('li'); li.textContent = `${option.id}. ${option.text}`; return li;
@@ -47,10 +49,10 @@ function render(state) {
   const status = { solving: 'Đang tìm đáp án', preparing: 'Đang gửi', submitted: 'Đã gửi (chưa xác minh đúng/sai)', cancelled: 'Đã hủy', failed: 'Gửi chưa được xác nhận', skipped: 'Đã bỏ qua', manual: 'Bạn tự trả lời' };
   const source = { google: 'Google', api: 'API', random: 'Ngẫu nhiên vì hết hạn chờ' };
   const selectedAnswer = attempt?.answer?.ids ? attempt.answer.ids.map(id => `${id} → ${attempt.options.find(o => o.id === id)?.text ?? id}`).join(' | ') : attempt?.answer?.text ?? '';
-  const reasons = { 'phase-waiting': 'Kahoot đã đóng câu khi app còn tìm đáp án', 'connection-lost': 'Kết nối gián đoạn', 'tab-loading': 'Tab Kahoot tải lại', 'deadline-no-valid-answer': 'Chưa có đáp án hợp lệ trước hạn', 'manual-answer': 'Bạn đã thao tác câu này' };
-  const submitErrors = { 'text-too-long': 'Đáp án dài hơn giới hạn ô nhập', 'text-unconfirmed': 'Ô nhập chưa chứa đủ nội dung đáp án', 'submit-unconfirmed': 'Kahoot chưa xác nhận gửi. Nếu dùng DOM thử, trang có thể không nhận input; bạn tự trả lời câu này.', 'choice-target-mismatch': 'Vị trí nút không khớp lựa chọn', 'stale-question': 'Câu đã thay đổi trước khi gửi', 'question-unavailable': 'Câu không còn sẵn sàng', obscured: 'Nút bị che', 'not-interactable': 'Nút chưa sẵn sàng' };
+  const reasons = { 'no-image-answer': 'Chưa có đáp án hợp lệ cho ảnh trước hạn', 'phase-waiting': 'Kahoot đã đóng câu khi app còn tìm đáp án', 'connection-lost': 'Kết nối gián đoạn', 'tab-loading': 'Tab Kahoot tải lại', 'deadline-no-valid-answer': 'Chưa có đáp án hợp lệ trước hạn', 'manual-answer': 'Bạn đã thao tác câu này' };
+  const submitErrors = { 'mouse-focus-required': 'Đưa tab Kahoot lên trước để dùng chuột thật', 'mouse-target-unavailable': 'Chưa xác nhận được vị trí con trỏ', 'mouse-unavailable': 'Windows SendInput chưa phản hồi', 'order-unconfirmed': 'Thứ tự trên trang chưa khớp', 'text-too-long': 'Đáp án dài hơn giới hạn ô nhập', 'text-unconfirmed': 'Ô nhập chưa chứa đủ nội dung đáp án', 'submit-unconfirmed': 'Kahoot chưa xác nhận gửi đáp án.', 'choice-target-mismatch': 'Vị trí nút không khớp lựa chọn', 'stale-question': 'Câu đã thay đổi trước khi gửi', 'question-unavailable': 'Câu không còn sẵn sàng', obscured: 'Nút bị che', 'not-interactable': 'Nút chưa sẵn sàng' };
   $('attempt-result').textContent = attempt ? [status[attempt.status] ?? attempt.status, source[attempt.source], selectedAnswer, reasons[attempt.reason] ?? attempt.reason, submitErrors[attempt.submitError] ?? attempt.submitError].filter(Boolean).join(' · ') : '';
-  const googleStates = { loading: 'Đang tải', 'no-overview': 'Chưa đọc được AI Overview', ambiguous: 'AI Overview chưa khớp đáp án', matched: 'Đã khớp đáp án', blocked: 'Bị chặn/cần xác minh', closed: 'Tab đã đóng', 'reader-unavailable': 'Bộ đọc chưa đồng bộ' };
+  const googleStates = { 'lens-loading': 'Đang tìm ảnh bằng Google Lens', 'lens-followup': 'Đang tra câu hỏi theo ảnh đã nhận diện', loading: 'Đang tải', 'no-overview': 'Chưa đọc được AI Overview', ambiguous: 'AI Overview chưa khớp đáp án', matched: 'Đã khớp đáp án', blocked: 'Bị chặn/cần xác minh', closed: 'Tab đã đóng', 'reader-unavailable': 'Bộ đọc chưa đồng bộ' };
   $('attempt-google').textContent = attempt?.googleStatus ? `Google: ${googleStates[attempt.googleStatus] ?? attempt.googleStatus}${attempt.googleReaderVersion ? ` · Bộ đọc ${attempt.googleReaderVersion}` : ''}` : '';
   $('attempt-excerpt').textContent = attempt?.googleExcerpt ?? '';
   $('start').disabled = busy || state.running || state.reconnecting;
@@ -159,5 +161,3 @@ $('browser-mode').addEventListener('change',async()=>{
 });
 $('playwright-open').addEventListener('click',async()=>{busy=true;if(latest)render(latest);const result=await action(window.kahootApp.openPlaywright());busy=false;if(result)render(result);else await sync();});
 $('playwright-close').addEventListener('click',async()=>{const result=await action(window.kahootApp.closePlaywright());if(result)render(result);});
-
-$('use-dom').addEventListener('click',async()=>{busy=true;if(latest)render(latest);const result=await action(window.kahootApp.useDom());busy=false;if(result)render(result);else await sync();});

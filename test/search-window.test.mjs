@@ -57,3 +57,23 @@ test('history: cleanup failure still closes tab and never deletes unrelated redi
  await owner.release(tab.id);
  assert.deepEqual(deleted,[m.created[0].url]);assert.deepEqual(errors,[true]);assert.deepEqual(m.removed,[tab.id]);
 });
+
+test('Lens uses the owned tab and cleans both stages without touching a later personal search', async () => {
+ const m=mockChrome(), deleted=[], updated=[];
+ const lens='https://lens.google.com/uploadbyurl?url=https%3A%2F%2Fmedia.kahoot.it%2Fportrait.png';
+ const context='https://www.google.com/search?vsrid=image-data';
+ const prompt=context+'&q=Name+the+painting';
+ let current=context;
+ m.chrome.tabs.get=async id=>id===7?{id,windowId:5,url:'https://kahoot.it/gameblock'}:{id,url:current};
+ m.chrome.tabs.update=async (id,{url})=>{updated.push({id,url});current=url;};
+ m.chrome.history={deleteUrl:async({url})=>deleted.push(url)};
+ const owner=new SearchTabs(m.chrome,7);
+ const tab=await owner.open(lens);
+ await owner.track(tab.id);
+ await owner.navigate(tab.id,prompt);
+ current='https://www.google.com/search?q=personal';
+ await owner.release(tab.id);
+ assert.deepEqual(updated,[{id:tab.id,url:prompt}]);
+ assert.deepEqual(deleted,[m.created[0].url,context,prompt]);
+ assert.deepEqual(m.removed,[tab.id]);
+});

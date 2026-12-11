@@ -36,9 +36,29 @@ export function readPage(doc = document) {
   const multi = Boolean(first(doc, sel('multi-select-submit-button')) || doc.querySelector('input[name="multi-select-choice"]'));
   let kind = manualType ? 'survey' : cards.length ? 'order' : input ? 'text' : multi ? 'multiple' : /trueOrFalse/i.test(badgeId) ? 'boolean' : 'single';
   const titleText = text(title);
-  const mediaPresent = shown(doc, `video,audio,img,canvas`).length > 0;
-  const referencesMedia = /(?:trong|theo|nhìn|xem|dựa vào|quan sát)\s+(?:bức\s+)?(?:hình|ảnh|video)|(?:nghe|đoạn âm thanh)|(?:in|from|shown in|look at|according to)\s+(?:the\s+)?(?:image|picture|photo|video|diagram)|\blisten\b/iu.test(titleText);
-  const hasMedia = referencesMedia || Boolean(title?.querySelector('img,video,audio,canvas'));
+  const mediaPresent = shown(doc, 'video,audio,img,canvas').length > 0;
+  const imageReference = /(?:trong|theo|nhìn|dựa vào|quan sát)\s+(?:bức\s+)?(?:hình|ảnh)|(?:bức (?:ảnh|họa|tranh)|hình ảnh|hình vẽ)[^.!?]{0,40}\s+này|(?:in|from|shown in|look at|according to)\s+(?:the\s+)?(?:image|picture|photo|diagram)|\b(?:this|the following) (?:image|painting|picture|photo|diagram)\b/iu.test(titleText);
+  const otherMedia = /(?:nghe (?:đoạn|âm thanh|bài)|đoạn âm thanh|đoạn (?:video|phim)|xem video)|\b(?:listen to (?:the|this)|audio clip|watch (?:the|this) video|(?:this|the) video)\b/iu.test(titleText) ||
+    Boolean(title?.querySelector('video,audio,canvas'));
+  const questionImages = shown(doc, [
+    'img[data-functional-selector*="question-image"]',
+    '[data-functional-selector*="question-image"] img',
+    '[data-functional-selector*="question-media"] img',
+    '[data-functional-selector*="media-image"] img',
+    '[data-testid="question-image"] img',
+    'img[data-testid="question-image"]',
+    'button[aria-label^="Phóng to ảnh" i] img',
+    'button[aria-label^="Zoom image" i] img',
+  ].join(','));
+  for (const inlineImage of title?.querySelectorAll('img') ?? []) {
+    if (visible(inlineImage) && !questionImages.includes(inlineImage)) questionImages.push(inlineImage);
+  }
+  const imageRequired = imageReference || Boolean(title?.querySelector('img')) ||
+    (!titleText && questionImages.length > 0) ||
+    (questionImages.length > 0 && /(?:này là gì|này tên gì|đây là gì|đây là ai|\bwhat is this|\bwho is this)/iu.test(titleText));
+  const imageUrl = imageRequired && !otherMedia && questionImages.length === 1 ?
+    (questionImages[0].currentSrc || questionImages[0].src || null) : null;
+  const hasMedia = otherMedia || (imageRequired && !imageUrl);
   let entries;
   if (cards.length) {
     const texts = cards.map(text), sorted = [...texts].sort();
@@ -58,10 +78,10 @@ export function readPage(doc = document) {
   const timerText = text(first(doc, sel('question-countdown__count')) ?? first(doc, sel('question-countdown')));
   const timer = /^\d+(?:[.,]\d+)?$/.test(timerText) ? Number(timerText.replace(',', '.')) * 1000 : null;
   const count = text(first(doc, sel('question-index-counter')));
-  const fingerprint = JSON.stringify([count, kind, titleText, entries.map(({ id, text }) => [id, text]).sort()]);
-  const manualReason = kind === 'survey' ? 'opinion-question' : !titleText ? 'missing-question-text' : hasMedia ? 'media-required' : (kind === 'unsupported' || (kind !== 'text' && !entries.length)) ? 'missing-answer-text' : null;
+  const fingerprint = JSON.stringify([count, kind, titleText, imageUrl, entries.map(({ id, text }) => [id, text]).sort()]);
+  const manualReason = kind === 'survey' ? 'opinion-question' : hasMedia ? 'media-required' : !titleText && !imageUrl ? 'missing-question-text' : (kind === 'unsupported' || (kind !== 'text' && !entries.length)) ? 'missing-answer-text' : null;
   return { phase: 'question', kind, prompt: titleText, options: entries.map(({ id, text }) => ({ id, text })),
-    remainingMs: timer, hasMedia, mediaPresent, manualReason, fingerprint, entries, input,
+    remainingMs: timer, hasMedia, mediaPresent, imageUrl, manualReason, fingerprint, entries, input,
   };
 }
 
@@ -99,7 +119,7 @@ export function inspectorExpression() {
     const readPage = ${readPage.toString()};
     const p = readPage();
     return {phase:p.phase, answerAcknowledged:p.answerAcknowledged, kind:p.kind, prompt:p.prompt, options:p.options,
-      remainingMs:p.remainingMs, hasMedia:p.hasMedia, manualReason:p.manualReason,
+      remainingMs:p.remainingMs, hasMedia:p.hasMedia, imageUrl:p.imageUrl, manualReason:p.manualReason,
       fingerprint:p.fingerprint};
   })()`;
 }
@@ -114,7 +134,11 @@ export function selectJoinInput(field, doc = document) {
 }
 
 export function prepareAction(page, operation, answer) {
-  if (operation === 'text') return { point: pointFor(page.input), value: answer.text };
+  if (operation === 'text') {
+    if (page.input.readOnly || page.input.disabled) throw new Error('text-input-unavailable');
+    if (page.input.maxLength > 0 && answer.text.length > page.input.maxLength) throw new Error('text-too-long');
+    return { point: pointFor(page.input), value: answer.text };
+  }
   if (operation === 'submit') {
     const name = page.kind === 'multiple' ? 'multi-select-submit-button' : page.kind === 'order' ? 'jumble-submit-button' : 'text-answer-submit';
     return { point: pointFor(document.querySelector(sel(name))) };
@@ -127,7 +151,7 @@ export function prepareAction(page, operation, answer) {
     // Public controller handles ArrowUp/ArrowDown on a focusable card.
     node.focus();
     if (document.activeElement !== node) throw new Error('order-not-focusable');
-    return { moves: current - position };
+    return { moves: current - position, ...(answer.mouse ? { point: pointFor(node) } : {}) };
   }
   const entry = page.entries.find(e => e.id === answer.id);
   if (!entry) throw new Error('missing-choice');

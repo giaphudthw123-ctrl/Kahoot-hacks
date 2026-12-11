@@ -11,9 +11,9 @@ function equals(a, b) {
 }
 
 export class Bridge extends EventEmitter {
-  constructor({ port = 43127, pairing = null, pairingCode = null, savePairing = async () => {} } = {}) {
+  constructor({ port = 43127, pairing = null, pairingCode = null, savePairing = async () => {}, mouseInput } = {}) {
     super();
-    this.port = port; this.pairing = pairing; this.savePairing = savePairing;
+    this.mouseInput = mouseInput; this.port = port; this.pairing = pairing; this.savePairing = savePairing;
     this.pending = new Map(); this.client = null; this.serial = 0;
     this.code = typeof pairingCode === 'string' && /^[A-Za-z0-9_-]{16,100}$/.test(pairingCode) ? pairingCode : randomBytes(12).toString('base64url');
   }
@@ -94,6 +94,17 @@ export class Bridge extends EventEmitter {
           if (data.ok === true) request.resolve(data.value);
           else request.reject(new Error(typeof data.error === 'string' && /^[a-z-]{1,60}$/.test(data.error) ? data.error : 'extension-command-failed'));
         }
+      } else if (data.type === 'mouse-input' && typeof data.actionId === 'string') {
+        const request = this.pending.get(data.id);
+        if (!request?.mouse || request.mouse.signal.aborted || !this.mouseInput || request.inputPending) return;
+        if (!['move', 'click', 'key', 'text'].includes(data.action?.type)) return;
+        request.inputPending = true;
+        let reply;
+        try { reply = { ok: true, value: await this.mouseInput(data.action, request.mouse) }; }
+        catch (error) { reply = { ok: false, error: /^[a-z-]{1,60}$/.test(error.message) ? error.message : 'mouse-unavailable' }; }
+        finally { request.inputPending = false; }
+        if (this.client === ws && this.pending.get(data.id) === request && ws.readyState === WebSocket.OPEN)
+          ws.send(JSON.stringify({ type: 'mouse-result', actionId: data.actionId, ...reply }));
       } else if (data.type === 'event' && typeof data.name === 'string' &&
           ['selected', 'status', 'stopped', 'join-status', 'join-error', 'read-error', 'search-evidence', 'search-status', 'choice-target', 'question-time', 'snapshot', 'manual', 'phase', 'disconnected', 'notice'].includes(data.name)) {
         this.emit('event', { name: data.name, value: data.value });
@@ -107,11 +118,13 @@ export class Bridge extends EventEmitter {
       }
     });
   }
-  request(method, params = {}, { signal, timeoutMs = 8000 } = {}) {
+  request(method, params = {}, { signal, timeoutMs = 8000, allowMouse = false } = {}) {
     return new Promise((resolve, reject) => {
       if (!this.connected || signal?.aborted) { reject(new Error('bridge-unavailable')); return; }
       const id = String(++this.serial), client = this.client;
+      const mouse = allowMouse && method === 'submit' ? new AbortController() : null;
       const cleanup = () => {
+        mouse?.abort();
         clearTimeout(timer); signal?.removeEventListener('abort', abort); this.pending.delete(id);
       };
       const abort = () => {
@@ -120,7 +133,7 @@ export class Bridge extends EventEmitter {
         reject(new Error('command-cancelled'));
       };
       const timer = setTimeout(abort, timeoutMs);
-      this.pending.set(id, { resolve, reject, cleanup });
+      this.pending.set(id, { resolve, reject, cleanup, mouse });
       signal?.addEventListener('abort', abort, { once: true });
       try { client.send(JSON.stringify({ type: 'request', id, method, params })); }
       catch { cleanup(); reject(new Error('bridge-send-failed')); }

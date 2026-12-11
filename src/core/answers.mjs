@@ -4,7 +4,7 @@ const nonempty = value => typeof value === 'string' && value.trim().length > 0;
 
 export function isSolvable(q) {
   if (!q || !nonempty(q.sessionId) || !nonempty(q.questionId) ||
-      !kinds.has(q.kind) || q.hasMedia === true || !nonempty(q.prompt) ||
+      !kinds.has(q.kind) || q.hasMedia === true || (!nonempty(q.prompt) && !nonempty(q.imageUrl)) ||
       !Number.isFinite(q.detectedAt) ||
       (q.expiresAt != null && !Number.isFinite(q.expiresAt))) return false;
   if (q.kind === 'text') return true;
@@ -40,7 +40,7 @@ export function validateAnswer(q, value) {
 }
 
 export function fallbackAnswer(q, random = Math.random) {
-  if (!isSolvable(q) || q.kind === 'text') return null;
+  if (!isSolvable(q) || q.kind === 'text' || q.imageUrl) return null;
   const pick = n => {
     const r = random();
     if (!Number.isFinite(r) || r < 0 || r >= 1) throw new RangeError('Invalid random source');

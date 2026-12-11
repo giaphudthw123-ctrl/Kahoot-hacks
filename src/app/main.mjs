@@ -6,6 +6,7 @@ import { migrateProviderFields } from './config-migration.mjs';
 import { normalizeHotkey } from './hotkey.mjs';
 import { PlaywrightBridge } from '../browser/playwright-bridge.mjs';
 import { BrowserRouter } from '../browser/router.mjs';
+import { WindowsMouse } from '../browser/windows-mouse.mjs';
 import { Bridge } from '../bridge/server.mjs';
 import { AppController } from './controller.mjs';
 import { createApiProvider, API_TIMEOUT_MS } from '../providers/api.mjs';
@@ -13,7 +14,7 @@ import { createApiProvider, API_TIMEOUT_MS } from '../providers/api.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 // Optional explicit profile for isolated automated checks/development.
 if (process.env.KAHOOT_PROFILE_PATH) app.setPath('userData', path.resolve(process.env.KAHOOT_PROFILE_PATH));
-let window, tray, bridge, controller, toastWindow, toastTimer, lastToast, quitting = false, saved = {};
+let mouse, window, tray, bridge, controller, toastWindow, toastTimer, lastToast, quitting = false, saved = {};
 let persistence = Promise.resolve(), configuredHotkey = null;
 const single = app.requestSingleInstanceLock();
 if (!single) app.quit();
@@ -51,7 +52,7 @@ function publicState() {
     model: saved.model ?? '', hasKey: Boolean(saved.apiKey),
     answerMode: saved.answerMode ?? 'both',
   }, hotkey: configuredHotkey, pairingCode: bridge.code, pairingPersistent: saved.pairingCode === bridge.code && availableEncryption(),
-  browserMode: bridge.mode, playwrightOpen: bridge.playwright.connected, accessibilitySnapshot: bridge.mode === 'playwright' ? bridge.playwright.snapshot.slice(0,6000) : '', secureStorage: availableEncryption(), port: bridge.port };
+  browserMode: bridge.mode, mouseSupported: process.platform === 'win32', playwrightOpen: bridge.playwright.connected, accessibilitySnapshot: bridge.mode === 'playwright' ? bridge.playwright.snapshot.slice(0,6000) : '', secureStorage: availableEncryption(), port: bridge.port };
 }
 function emit() {
   if (!window?.isDestroyed()) window?.webContents.send('state', publicState());
@@ -67,7 +68,8 @@ async function boot() {
   await load();
   saved = migrateProviderFields(saved);
   try { configuredHotkey = normalizeHotkey(JSON.parse(await fs.readFile(path.join(app.getPath('userData'),'hotkey.json'),'utf8'))); } catch { configuredHotkey = null; }
-  bridge = new Bridge({ pairing: saved.pairing, pairingCode: saved.pairingCode, savePairing: async pairing => {
+  mouse = new WindowsMouse(point => screen.dipToScreenPoint(point));
+  bridge = new Bridge({ mouseInput: (action, options) => mouse.perform(action, options), pairing: saved.pairing, pairingCode: saved.pairingCode, savePairing: async pairing => {
     const previous = saved; saved = { ...saved, pairing };
     if (!availableEncryption()) return; // Memory-only connection; UI explicitly reports persistence unavailable.
     try { await persist(); } catch (error) { saved = previous; throw error; }
@@ -76,7 +78,7 @@ async function boot() {
   if (availableEncryption()) await persist();
   await bridge.listen();
   bridge = new BrowserRouter(bridge, new PlaywrightBridge({version:app.getVersion()}));
-  try { const mode=JSON.parse(await fs.readFile(path.join(app.getPath('userData'),'browser-mode.json'),'utf8'));if(['playwright','extension-dom'].includes(mode))await bridge.switchTo(mode); }catch{}
+  try { const mode=JSON.parse(await fs.readFile(path.join(app.getPath('userData'),'browser-mode.json'),'utf8'));if(['playwright','mouse'].includes(mode))await bridge.switchTo(mode); }catch{}
 
   controller = new AppController(bridge, { extensionVersion: app.getVersion() });
   controller.configureApi(saved);
@@ -115,14 +117,14 @@ async function boot() {
   const register = (channel, fn) => ipcMain.handle(channel, async (event, data) => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) throw new Error('IPC denied');
     try { return { ok: true, value: await fn(data) }; }
-    catch (error) { return { ok: false, error: ['start', 'save-config', 'test-api', 'save-hotkey', 'browser-mode', 'use-dom', 'playwright-open', 'playwright-close'].includes(channel) ? readableError(error) : 'Thao tác không thành công.' }; }
+    catch (error) { return { ok: false, error: ['start', 'save-config', 'test-api', 'save-hotkey', 'browser-mode', 'playwright-open', 'playwright-close'].includes(channel) ? readableError(error) : 'Thao tác không thành công.' }; }
   });
   register('state', () => publicState());
   register('browser-mode', async mode => {
     if(controller.running || controller.wantRunning)throw new Error('Bấm Dừng trước khi đổi chế độ trình duyệt.');
+    if (mode === 'mouse' && process.platform !== 'win32') throw new Error('Chế độ chuột thật cần Windows.');
     await controller.stopping; await saveBrowserMode(mode); emit(); return publicState();
   });
-  register('use-dom', async () => { controller.stop('Đang dừng debugger để chuyển sang Extension DOM.');await controller.stopping;await saveBrowserMode('extension-dom');emit();return publicState(); });
   register('playwright-open', async () => {
     if(bridge.mode!=='playwright')throw new Error('Chọn chế độ Playwright trước.');
     await bridge.playwright.open(); emit(); return publicState();
@@ -146,6 +148,10 @@ async function boot() {
   });
   register('start', async data => {
     requireSavedConfiguration(data?.config);
+    if (bridge.mode === 'mouse') {
+      try { await mouse.perform({ type: 'ready' }, { signal: AbortSignal.timeout(5000) }); }
+      catch { throw new Error('Chưa khởi động được Windows SendInput. Kiểm tra PowerShell trên máy.'); }
+    }
     return controller.start(saved, data ?? {});
   });
   register('test-api', async data => {
@@ -175,7 +181,7 @@ async function boot() {
     event.preventDefault(); quitting = true;
     clearTimeout(toastTimer);
     controller.stop('Đang thoát.');
-    setTimeout(() => { void bridge.close().finally(() => app.quit()); }, 250);
+    setTimeout(() => { mouse.close(); void bridge.close().finally(() => app.quit()); }, 250);
   });
 }
 

@@ -55,9 +55,18 @@ function overviewAnswer(question, value) {
 }
 export function searchUrl(question) {
   const choices = question.options.map(o => `${o.id}. ${optionText(o.text)}`).join(' | ');
-  const query = `${question.prompt} ${choices} Chọn đáp án đúng. Chỉ trả về A, B, C, D.`;
+  const labels = question.options.map(o => o.id).join(' ');
+  const instruction = {
+    single: `Chọn đáp án đúng.\nChỉ trả về một ký tự trong ${labels}.`,
+    boolean: 'Xác định mệnh đề đúng hay sai.\nChỉ trả về Đúng hoặc Sai.',
+    text: 'Bỏ tên gọi khác, phương án thay thế và giải thích.\nChỉ trả về đúng một đáp án trên một dòng, chỉ ghi nội dung đáp án ngắn gọn.',
+    multiple: 'Chọn tất cả đáp án đúng.\nChỉ trả về các nhãn được chọn, cách nhau bằng dấu phẩy.',
+    order: `Sắp xếp các lựa chọn để tạo đáp án đúng. Dùng mỗi ký tự đúng một lần.\nChỉ trả về ký tự ${labels} theo thứ tự đúng trên một dòng, cách nhau bằng dấu phẩy.`,
+  }[question.kind] ?? 'Chỉ trả về đáp án ngắn gọn.';
+  const content = [question.prompt, choices].filter(Boolean).join(' | ');
   const url = new URL('https://www.google.com/search');
-  url.searchParams.set('q', query.slice(0, 6000)); return url.href;
+  url.searchParams.set('q', `${content.slice(0, 5999 - instruction.length)}\n${instruction}`);
+  return url.href;
 }
 
 // Conservative v1: search is not a general reasoning engine. Return unknown for

@@ -1,4 +1,5 @@
-import { answerSearchUrl as searchUrl, matchGoogleAnswer as matchEvidence } from './google-answers.mjs';
+import { answerSearchUrl as searchUrl, matchGoogleAnswer as matchEvidence, matchLensAnswer } from './google-answers.mjs';
+import { isGoogleSearchPage, lensPromptUrl, lensSearchUrl, matchesLensPrompt } from './image-search.mjs';
 import { inspectorExpression } from './adapter.mjs';
 import { SearchTabs } from './search-window.mjs';
 
@@ -62,7 +63,8 @@ async function selectActive() {
   if (tabs.length === 1) return selectTab(tabs[0].id);
   return statusSnapshot();
 }
-const requests = new Map();
+const requests = new Map(), mouseReplies = new Map();
+let mouseSerial = 0;
 const pause = (ms, signal) => new Promise((resolve, reject) => {
   if (signal?.aborted) { reject(new Error('cancelled')); return; }
   const cleanup = () => signal?.removeEventListener('abort', abort);
@@ -175,14 +177,14 @@ async function start(params, signal) {
   if (params.resume && !inRoom) throw new Error('resume-needs-room');
   if (!inRoom && ((initial.joinField !== 'nickname' && !/^\d{4,12}$/.test(params.pin)) || !params.nickname.trim())) throw new Error('invalid-player');
   selectedInfo = { title: tab.title ?? 'Kahoot', phase: initial.phase, joinField: initial.joinField };
-  inputMode = params.inputMode === 'dom' ? 'dom' : 'debugger';
-  if(inputMode==='dom'&&!inRoom)throw new Error('resume-needs-room');
+  inputMode = params.inputMode === 'mouse' ? 'mouse' : 'debugger';
+  if(inputMode==='mouse'&&!inRoom)throw new Error('resume-needs-room');
   answerMode = ['google','api','both'].includes(params.answerMode) ? params.answerMode : 'both';
   searchWindow = answerMode === 'api' ? null : new SearchTabs(chrome, selectedTab, () => event('notice', { sessionId: params.sessionId, code: 'history-cleanup-failed' }));
   runAbort = new AbortController();
   const sid = params.sessionId; sessionId = sid; running = true;
   try {
-    if(inputMode!=='dom'){await chrome.debugger.attach({ tabId: selectedTab }, '1.3'); attached = true;}
+    if(inputMode!=='mouse'){await chrome.debugger.attach({ tabId: selectedTab }, '1.3'); attached = true;}
     ensure(signal, sid);
     await page({ type: 'activate', sessionId: sid });
     void joinRoom(params, runAbort.signal).catch(async error => {
@@ -197,8 +199,11 @@ async function search(q, signal) {
   if (typeof q.prompt !== 'string' || q.prompt.length > 12000 || !Array.isArray(q.options)) throw new Error('invalid-search');
   if (answerMode === 'api') throw new Error('google-disabled');
   const owner = searchWindow;
-  let tab;
-  try { tab = await owner.open(searchUrl(q), signal); }
+  let tab, lensContext;
+  const lens = Boolean(q.imageUrl);
+  const textSearch = searchUrl(q);
+  const prompt = new URL(textSearch).searchParams.get('q');
+  try { tab = await owner.open(lens ? lensSearchUrl(q.imageUrl) : textSearch, signal); }
   catch { ensure(signal,sid); throw new Error('google-tab-unavailable'); }
   try {
     ensure(signal, sid);
@@ -210,36 +215,52 @@ async function search(q, signal) {
       previousStage = stage; lastExcerpt = excerpt; lastReport = Date.now();
       event('search-status', { sessionId: sid, questionId: q.questionId, stage, excerpt, readerVersion });
     };
-    report('loading');
+    report(lens ? 'lens-loading' : 'loading');
     while (Date.now() < deadline) {
       ensure(signal, sid);
       try {
-        const data = await chrome.tabs.sendMessage(tab.id, { type: 'read-search' });
+        const data = await chrome.tabs.sendMessage(tab.id, { type: 'read-search', lens });
         ensure(signal,sid);
         readerVersion = data?.readerVersion ?? null;
         if (data && readerVersion !== chrome.runtime.getManifest().version) { report('reader-unavailable'); throw new Error('google-reader-outdated'); }
+        if (lens) await owner.track(tab.id);
         if (data?.blocked) { report('blocked'); return null; }
+        if (lens) {
+          if (data?.currentUrl && !lensContext) {
+            const next = lensPromptUrl(data.currentUrl, prompt);
+            if (next) {
+              await owner.navigate(tab.id, next, signal);
+              lensContext = new URL(next).searchParams.get('vsrid');
+              report('lens-followup');
+            }
+            await pause(200, signal); continue;
+          }
+          if (!lensContext || !data?.currentUrl || !matchesLensPrompt(data.currentUrl, lensContext, prompt)) {
+            await pause(200, signal); continue;
+          }
+        }
         if (Array.isArray(data?.blocks)) {
           // Ordinary snippets can render before AI Overview and echo a distractor.
           // Do not let that early text win the answer race for this question.
           const overviews = data.blocks.filter(b => b?.kind === 'ai-overview');
-          const answer = matchEvidence(q, overviews);
+          const labels = Array.isArray(data.labels) ? data.labels : [];
+          const answer = lens ? matchLensAnswer(q, overviews, labels) : matchEvidence(q, overviews);
           report(answer ? 'matched' : data.blocks.some(b => b.kind === 'ai-overview') ? 'ambiguous' : 'no-overview', data.blocks);
           if (answer) {
             event('search-evidence', { sessionId: sid, questionId: q.questionId,
-              kind: 'ai-overview',
+              kind: lens ? 'lens' : 'ai-overview',
               ids: answer.ids, text: answer.text, texts: answer.ids ? answer.ids.map(id => q.options.find(o => o.id === id)?.text ?? id) : [answer.text],
-              excerpt: overviews.find(b => JSON.stringify(matchEvidence(q,[b])) === JSON.stringify(answer))?.text.slice(0,800) ?? '' });
+              excerpt: (lens && labels[0]) || overviews.find(b => JSON.stringify(matchEvidence(q,[b])) === JSON.stringify(answer))?.text.slice(0,800) || '' });
             return answer;
           }
         }
       } catch (error) {
         if (error.message === 'google-reader-outdated') throw error;
         ensure(signal,sid);
-        const current = await chrome.tabs.get(tab.id).catch(() => null);
+        const current = await owner.track(tab.id);
         if (!current) { report('closed'); return null; }
         const url = new URL(current.url || 'https://www.google.com');
-        if (url.hostname !== 'www.google.com' || url.pathname.startsWith('/sorry')) { report('blocked'); return null; }
+        if (!isGoogleSearchPage(url)) { report('blocked'); return null; }
         if (!injected) {
           injected = true;
           await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['google.js'] }).catch(() => {});
@@ -250,7 +271,72 @@ async function search(q, signal) {
     return null;
   } finally { await owner.release(tab.id); }
 }
-async function submit(command, signal) {
+function requestMouse(id, action, signal) {
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted();
+    const actionId = String(++mouseSerial);
+    const finish = (error, value) => {
+      clearTimeout(timer); signal.removeEventListener('abort', abort); mouseReplies.delete(actionId);
+      if (error) reject(error); else resolve(value);
+    };
+    const abort = () => finish(new Error('cancelled'));
+    const timer = setTimeout(() => finish(new Error('mouse-unavailable')), 5200);
+    signal.addEventListener('abort', abort, { once: true });
+    mouseReplies.set(actionId, message => finish(message.ok ? null : new Error(message.error || 'mouse-unavailable'), message.value));
+    try { socket.send(JSON.stringify({ type: 'mouse-input', id, actionId, action })); }
+    catch { finish(new Error('mouse-unavailable')); }
+  });
+}
+
+function nativeActions(base, requestId, signal, sid) {
+  let window;
+  const send = async (type, fields = {}) => {
+    ensure(signal, sid);
+    const tab = await chrome.tabs.get(selectedTab);
+    if (!tab.active || !(await chrome.windows.get(tab.windowId)).focused) throw new Error('mouse-focus-required');
+    ensure(signal, sid);
+    const result = await requestMouse(requestId, { type, window, ...fields }, signal);
+    ensure(signal, sid);
+    return result;
+  };
+  const position = () => page({ type: 'mouse-position', ...base });
+  const near = (a, b) => a && b && Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1;
+  return {
+    async click(prepare) {
+      const initial = await prepare();
+      const point = initial.point;
+      const layout = await position(), zoom = await chrome.tabs.getZoom(selectedTab);
+      if (!Number.isFinite(zoom) || zoom <= 0) throw new Error('mouse-target-unavailable');
+      const side = Math.max(0, (layout.outerWidth - layout.innerWidth * zoom) / 2);
+      let x = layout.screenX + side + point.x * zoom;
+      let y = layout.screenY + Math.max(0, layout.outerHeight - layout.innerHeight * zoom - side) + point.y * zoom;
+      if (near(layout.pointer, point)) y += point.y + 5 < layout.innerHeight ? 5 * zoom : -5 * zoom;
+      // Calibrate the browser viewport from a trusted pointer event before clicking.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const time = Date.now();
+        window = await send('move', { x: Math.round(x), y: Math.round(y) });
+        let observed;
+        for (let wait = 0; wait < 5; wait++) {
+          await pause(20, signal);
+          observed = (await position()).pointer;
+          if (observed?.time >= time) break;
+        }
+        if (observed?.time >= time && near(observed, point) && near((await prepare()).point, point)) {
+          await send('click');
+          return initial;
+        }
+        if (!observed || observed.time < time) throw new Error('mouse-target-unavailable');
+        x += (point.x - observed.x) * zoom;
+        y += (point.y - observed.y) * zoom;
+      }
+      throw new Error('mouse-target-unavailable');
+    },
+    async key(key) { await position(); await send('key', { key }); },
+    async text(text) { await position(); await send('text', { text }); },
+  };
+}
+
+async function submit(command, signal, requestId) {
   const sid = command.sessionId; ensure(signal, sid);
   if (!command.transactionId || typeof command.questionId !== 'string') throw new Error('invalid-submit');
   const base = { sessionId: sid, questionId: command.questionId, transactionId: command.transactionId, answer: command.answer };
@@ -261,36 +347,55 @@ async function submit(command, signal) {
       ensure(signal, sid);
       return page({ type: 'prepare', ...base, operation, part });
     };
-    if(inputMode==='dom'){
-      const result=await page({type:'perform-dom',...base});
-      for(const target of result.targets??[])event('choice-target',{sessionId:sid,questionId:command.questionId,id:target.id,text:target.text});
-    }else if (inspect.kind === 'text') {
+    const native = inputMode === 'mouse' ? nativeActions(base, requestId, signal, sid) : null;
+    const activate = async (operation, part, initial) => {
+      if (native) return native.click(() => prepare(operation, part));
+      const action = initial ?? await prepare(operation, part);
+      await click(action.point, signal, sid);
+      return action;
+    };
+    if (inspect.kind === 'text') {
       const action = await prepare('text');
-      await typeText(action.point, action.value, signal, sid);
+      if (native) {
+        await activate('text');
+        await native.key('SelectAll');
+        await native.text(action.value);
+      } else await typeText(action.point, action.value, signal, sid);
       await pause(50, signal);
-      await click((await prepare('submit')).point, signal, sid);
+      if (!await page({ type: 'verify-text', ...base })) throw new Error('text-unconfirmed');
+      await activate('submit');
     } else if (inspect.kind === 'order') {
       for (let position = 0; position < command.answer.ids.length; position++) {
-        const action = await prepare('order', { position, ids: command.answer.ids });
-        for (let n = 0; n < action.moves; n++) { await key('ArrowUp', signal, sid); await pause(30, signal); }
+        const part = { position, ids: command.answer.ids, mouse: Boolean(native) };
+        const action = await prepare('order', part);
+        if (native && action.moves) await activate('order', part);
+        for (let expected = action.moves; expected > 0; expected--) {
+          if ((await prepare('order', part)).moves !== expected) throw new Error('order-unconfirmed');
+          if (native) await native.key('ArrowUp'); else await key('ArrowUp', signal, sid);
+          await pause(30, signal);
+        }
       }
-      // Re-read the final DOM order, not just the requested move count.
-      const verified = await page({ type: 'verify-order', ...base });
-      if (verified !== true) throw new Error('order-unconfirmed');
-      await click((await prepare('submit')).point, signal, sid);
+      if (await page({ type: 'verify-order', ...base }) !== true) throw new Error('order-unconfirmed');
+      await activate('submit');
     } else if (inspect.kind === 'multiple') {
       const all = await page({ type: 'choice-ids', ...base });
       for (const id of all) {
-        const action = await prepare('choice', { id, selected: command.answer.ids.includes(id) });
-        if (!action.skip) { await click(action.point, signal, sid); await pause(25, signal); }
+        const part = { id, selected: command.answer.ids.includes(id) };
+        const action = await prepare('choice', part);
+        if (!action.skip) {
+          await activate('choice', part, action);
+          await pause(25, signal);
+          if (!(await prepare('choice', part)).skip) throw new Error('selection-unconfirmed');
+        }
       }
-      await click((await prepare('submit')).point, signal, sid);
+      await activate('submit');
     } else {
-      const action = await prepare('choice', { id: command.answer.ids[0] });
+      const part = { id: command.answer.ids[0] };
+      const action = await prepare('choice', part);
       if (action.target?.id !== command.answer.ids[0]) throw new Error('choice-target-mismatch');
       await page({ type: 'verify-choice-point', ...base, ...action.target, point: action.point });
       event('choice-target', { sessionId: sid, questionId: command.questionId, id: action.target.id, text: action.target.text });
-      await click(action.point, signal, sid);
+      await activate('choice', part, action);
     }
     const confirmUntil = Date.now() + 1000;
     while (Date.now() < confirmUntil) {
@@ -315,7 +420,7 @@ async function dispatch(message) {
     else if (message.method === 'start') value = await start(message.params, signal);
     else if (message.method === 'stop') { await stop(); value = { stopped: !attached, debuggerAttached: attached }; }
     else if (message.method === 'search') value = await search(message.params, signal);
-    else if (message.method === 'submit') value = await submit(message.params, signal);
+    else if (message.method === 'submit') value = await submit(message.params, signal, message.id);
     else throw new Error('unknown-method');
     if (authenticated) socket.send(JSON.stringify({ type: 'response', id: message.id, ok: true, value }));
   } catch (error) {
@@ -345,6 +450,7 @@ async function connectOnce(code) {
     ws.onmessage = async eventMessage => {
       let message; try { message = JSON.parse(eventMessage.data); } catch { return; }
       if (socket !== ws) return;
+      if (message.type === 'mouse-result') { mouseReplies.get(message.actionId)?.(message); return; }
       if (message.type === 'authenticated') {
         if (disposed) { ws.close(); reject(new Error('disposed')); return; }
         clearTimeout(timer); authenticated = true; reconnectAttempt = 0; authBlocked = false;
@@ -377,9 +483,9 @@ async function forwardSnapshot(value) {
   const sid = sessionId, tabId = selectedTab, revision = ++readRevision;
   try {
     ensure(runAbort?.signal, sid);
-    if(inputMode==='dom'){
+    if(inputMode==='mouse'){
       ensure(runAbort?.signal,sid);
-      if(selectedTab===tabId&&revision===readRevision)event('snapshot',{...value,source:'content',emittedWallMs:Date.now()});
+      if(selectedTab===tabId&&revision===readRevision)event('snapshot',{...value,source:'mouse',emittedWallMs:Date.now()});
       return;
     }
     const result = await chrome.debugger.sendCommand({ tabId }, 'Runtime.evaluate', {
@@ -396,7 +502,7 @@ async function forwardSnapshot(value) {
     event('snapshot', { ...value, ...p, source: 'inspector', emittedWallMs: Date.now() });
   } catch {
     if (running && sid === sessionId && revision === readRevision) {
-      event('read-error', { sessionId: sid, code: inputMode==='dom'?'content-dom-unavailable':'inspector-unavailable' });
+      event('read-error', { sessionId: sid, code: inputMode==='mouse'?'mouse-read-unavailable':'inspector-unavailable' });
       await page({ type: 'retry-inspector', sessionId: sid, fingerprint: value.fingerprint }).catch(() => {});
     }
   }

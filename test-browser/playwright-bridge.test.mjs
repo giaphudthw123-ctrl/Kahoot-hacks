@@ -10,7 +10,29 @@ test('Playwright: real DOM/aria snapshot and trusted submissions for all five te
   launches.push(options);
   const browser=await chromium.launch({executablePath:process.platform==='win32'?undefined:'/usr/bin/chromium',headless:true});
   const original=browser.newContext.bind(browser);
-  browser.newContext=async()=>{const context=await original();await context.route('https://kahoot.it/**',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:html}));await context.route('https://www.google.com/**',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:`<section data-mcpr><h2>AI Overview</h2><p>${googleText}</p></section>`}));return context;};
+  browser.newContext=async()=>{const context=await original();
+   await context.route('https://media.kahoot.it/**', r=>r.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7uoAAAAASUVORK5CYII=','base64')}));
+   await context.route('https://lens.google.com/**', route => {
+    const url = new URL(route.request().url());
+    assert.equal(url.searchParams.get('url'), 'https://media.kahoot.it/mona-lisa.png');
+    assert.equal(url.searchParams.get('q'), null);
+    return route.fulfill({contentType:'text/html; charset=utf-8',
+      body:`<script>setTimeout(() => location.replace('https://www.google.com/search?vsrid=fixture-image&lns_surface=4'), 30)</script>`});
+   });
+   await context.route('https://kahoot.it/**',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:html}));
+   await context.route('https://www.google.com/**',r=>{
+    const params = new URL(r.request().url()).searchParams;
+    let answer = googleText;
+    if (params.get('vsrid') === 'fixture-image') {
+     assert.equal(params.get('lns_surface'),'4');
+     const query = params.get('q');
+     if (!query) answer = 'The Last Supper';
+     else { assert.match(query.split('\n').at(-1), /^Chỉ trả về/); answer = 'Mona Lisa'; }
+    }
+    return r.fulfill({contentType:'text/html; charset=utf-8',body:`<section data-mcpr><h2>AI Overview</h2><p>${answer}</p></section>`});
+   });
+   return context;
+  };
   return browser;
  }});
  t.after(()=>bridge.close());bridge.on('event',e=>events.push(e));await bridge.open();
@@ -58,6 +80,22 @@ test('Playwright: real DOM/aria snapshot and trusted submissions for all five te
   }
 
  }
+ await bridge.request('stop');
+ await bridge.page.evaluate(() => {
+  window.setQuestion('text',20);
+  document.querySelector('[data-functional-selector="block-title"]').textContent = 'Bức họa huyền thoại này có tên là gì?';
+  document.querySelector('#question').insertAdjacentHTML('beforeend', '<button type="button" aria-label="Phóng to ảnh: Tranh"><img style="width:50px;height:50px" src="https://media.kahoot.it/mona-lisa.png"></button>');
+ });
+ await bridge.request('start',{sessionId:'image-lens',answerMode:'google'});
+ const image = events.findLast(e=>e.name==='snapshot').value;
+ assert.equal(image.imageUrl,'https://media.kahoot.it/mona-lisa.png');
+ const imageAnswer = await bridge.request('search',image,{signal:AbortSignal.timeout(3000)});
+ assert.deepEqual(imageAnswer,{text:'Mona Lisa'});
+ assert.equal(events.findLast(e=>e.name==='search-evidence').value.kind,'lens');
+ assert.equal(bridge.context.pages().length,1);
+ assert.deepEqual(await bridge.request('submit',{...image,answer:imageAnswer}),{submitted:true});
+ assert.deepEqual(await bridge.page.evaluate(()=>window.results.at(-1).ids),['Mona Lisa']);
+
  const limited=await start('text');
  await bridge.page.locator('[data-functional-selector="text-answer-input"]').evaluate(node=>{node.maxLength=3;});
  await assert.rejects(bridge.request('submit',{...limited,answer:{text:'Hà Nội'}}),/text-too-long/);

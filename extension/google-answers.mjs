@@ -1,12 +1,7 @@
 import {matchEvidence,searchUrl} from './search.mjs';
 import {validateAnswer} from './shared/answers.mjs';
-export function answerSearchUrl(q) {
- const url=new URL(searchUrl(q));
- if(q.kind==='single')return url.href;
- const choices=q.options.map(o=>`${o.id}. ${o.text.replace(/^\s*[A-T][.):：]\s*/u,'')}`).join(' | ');
- const instruction=q.kind==='boolean'?'Chỉ trả về Đúng hoặc Sai.':q.kind==='text'?'Chỉ trả về đúng một đáp án trên một dòng. Chỉ ghi nội dung đáp án ngắn gọn. Bỏ tên gọi khác, phương án thay thế và giải thích.':q.kind==='multiple'?'Chọn tất cả đáp án đúng. Chỉ trả về các nhãn cách nhau bằng dấu phẩy.':`Sắp xếp các lựa chọn. Chỉ trả về thứ tự các ký tự ${q.options.map(o=>o.id).join(', ')} trên một dòng, cách nhau bằng dấu phẩy. Dùng mỗi ký tự đúng một lần. Bỏ phần giải thích.`;
- url.searchParams.set('q',`${q.prompt} ${choices} ${instruction}`.slice(0,6000));return url.href;
-}
+export { searchUrl as answerSearchUrl };
+
 export function matchGoogleAnswer(q,blocks) {
  if(q.kind==='single')return matchEvidence(q,blocks);
  const answers=[];
@@ -49,6 +44,19 @@ export function matchGoogleAnswer(q,blocks) {
   if(valid)answers.push(valid);
  }
  const unique=new Map(answers.map(a=>[JSON.stringify(a),a]));return unique.size===1?[...unique.values()][0]:null;
+}
+
+export function matchLensAnswer(q, blocks, labels = []) {
+ const matched = matchGoogleAnswer(q, blocks);
+ if (matched) return matched;
+ if (labels.length !== 1) return null;
+ const label = labels[0];
+ if (!/(?:tên|gọi|\bname\b|\bcalled\b)|(?:ai|gì)\s*[?.!]*$/iu.test(q.prompt)) return null;
+ if (q.kind === 'text') return matchGoogleAnswer(q, [{ kind: 'ai-overview', text: label }]);
+ if (q.kind !== 'single') return null;
+ const normalized = value => value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+ const matches = q.options.filter(o => normalized(o.text.replace(/^\s*[A-T][.):：]\s*/u,'')) === normalized(label));
+ return matches.length === 1 ? { ids: [matches[0].id] } : null;
 }
 
 function stripDecoration(value) {

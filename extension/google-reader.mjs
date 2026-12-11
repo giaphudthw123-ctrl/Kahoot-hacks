@@ -1,5 +1,5 @@
 // Read rendered search content only. No hidden state, account data or network interception.
-export function readSearchPage(doc = document) {
+export function readSearchPage(doc = document, lens = false) {
   const shown = node => {
     const r = node.getBoundingClientRect(), style = getComputedStyle(node);
     return r.width > 0 && r.height > 0 && style.visibility !== 'hidden' && style.display !== 'none';
@@ -28,5 +28,9 @@ export function readSearchPage(doc = document) {
   }
   for (const node of doc.querySelectorAll('.ILfuVd,.hgKElc,[data-attrid="wa:/description"]')) add('direct', node);
   for (const node of doc.querySelectorAll('#rso .VwiC3b')) add('snippet', node);
-  return { blocked: false, blocks: blocks.slice(0, 20) };
+  const labels = lens ? [...new Set([...doc.querySelectorAll('[data-attrid="title"],[data-attrid="kc:/collection/knowledge_panels/has_title:title"]')]
+    .filter(node => shown(node) && !node.closest('header, form, nav'))
+    .map(node => node.innerText?.trim())
+    .filter(value => value && value.length <= 100 && !value.includes('\n')))] : [];
+  return { blocked: false, blocks: blocks.slice(0, 20), ...(lens ? { labels } : {}) };
 }

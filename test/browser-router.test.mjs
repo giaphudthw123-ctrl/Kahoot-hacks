@@ -18,5 +18,5 @@ test('Playwright switch requires a successful extension Stop acknowledgement, an
  extension.request=async method=>{extension.calls.push(method);return {stopped:true};};
  await router.switchTo('playwright');assert.equal(router.mode,'playwright');assert.deepEqual(extension.calls,['stop']);
  router.select('extension');extension.request=async()=>({stopped:false});await assert.rejects(router.switchTo('playwright'),/Chưa xác nhận/);assert.equal(router.mode,'extension');
- const calls=[];extension.request=async(method,params)=>{calls.push({method,params});return {stopped:true};};await router.switchTo('extension-dom');await router.request('start',{sessionId:'dom-session'});assert.equal(calls.at(-1).params.inputMode,'dom');router.select('extension');await router.request('start',{sessionId:'debug-session'});assert.equal(calls.at(-1).params.inputMode,'debugger');
+ const calls=[];extension.request=async(method,params,options)=>{calls.push({method,params,options});return {stopped:true};};await router.switchTo('mouse');await router.request('start',{sessionId:'mouse-session'});assert.equal(calls.at(-1).params.inputMode,'mouse');await router.request('submit');assert.equal(calls.at(-1).options.allowMouse,true);router.select('extension');await router.request('start',{sessionId:'debug-session'});assert.equal(calls.at(-1).params.inputMode,'debugger');
 });

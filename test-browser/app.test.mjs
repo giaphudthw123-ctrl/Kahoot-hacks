@@ -94,9 +94,7 @@ test('Electron UI: preload, state, config validation, code rotation and hide-on-
   await page.keyboard.press('Control+k');
   await page.waitForFunction(() => document.querySelector('#running').textContent === 'Đã dừng');
   assert.equal(ws.readyState, WebSocket.OPEN);
-  await page.locator('#use-dom').click();
-  await page.waitForFunction(()=>document.querySelector('#browser-mode').value==='extension-dom');
-  assert.equal((await page.evaluate(()=>window.kahootApp.state())).value.browserMode,'extension-dom');
+  assert.deepEqual(await page.locator('#browser-mode option').evaluateAll(options => options.map(option => option.value)), ['extension','mouse','playwright']);
 
 
   assert.equal(await application.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows().length), 2);

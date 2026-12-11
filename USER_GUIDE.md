@@ -1,8 +1,8 @@
-# Hướng dẫn dùng bản thử nghiệm 0.1.12
+# Hướng dẫn dùng bản thử nghiệm 0.2.0
 
 ## Cài trên Windows
 
-1. Giải nén toàn bộ `Kahoot-Assistant-0.1.12-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
+1. Giải nén toàn bộ `Kahoot-Assistant-0.2.0-Windows-x64.zip` vào một thư mục cố định. Không chạy exe trực tiếp trong zip, không di chuyển riêng exe khỏi thư mục đi kèm.
 2. Mở `Kahoot Assistant.exe`. Không cần cài Node.js để dùng gói Windows.
 3. Mở Brave → `brave://extensions` → Developer mode → **Load unpacked** → chọn thư mục `extension` nằm cạnh exe.
 4. Tải lại tab Kahoot nếu đã mở trước khi cài extension.
@@ -21,7 +21,7 @@ Gói zip là bản Windows x64 dạng thư mục nén. Nếu dùng bộ cài `.e
 
 1. Tự vào phòng tại `https://kahoot.it/` trong Brave. Trong popup extension chọn **Kết nối tab này**.
 2. Bấm **Bắt đầu** trong app; app không có ô nhập PIN/nickname và không tự vào phòng.
-3. Brave hiện thông báo debugger. Công cụ dùng quyền này để gửi chuột/bàn phím trusted, không cần mở DevTools. Mở DevTools cùng tab hoặc hủy debugger có thể khiến công cụ dừng.
+3. Chọn **Debugger**, **Playwright + snapshot**, hoặc **Chuột thật (SendInput)** theo hướng dẫn bên dưới.
 4. Khi thấy đủ câu hỏi và các lựa chọn bằng chữ, API và Google Search chạy đồng thời. Google mở tab nền, không chuyển tiêu điểm, đọc được kết quả thì xóa mục history của lần tìm đó và đóng tab ngay; hủy/hết hạn cũng dọn tab.
 5. Đáp án hợp lệ đến trước được dùng. Nếu đọc được đồng hồ, dành biên khoảng 1 giây để thao tác; nếu không, mốc dự phòng là 15 giây kể từ lúc phát hiện câu.
 6. Hết thời gian mà chưa có đáp án: chọn ngẫu nhiên với câu có lựa chọn/xếp thứ tự; bỏ qua nhập chữ.
@@ -123,10 +123,10 @@ Extension cần quyền **history** để dọn URL tìm kiếm mới do app t�
 
 ## Chế độ Playwright + snapshot thử nghiệm 0.1.10
 
-1. Dừng phiên hiện tại. Trong **Cơ chế điều khiển**, chọn **Playwright + snapshot — thử nghiệm**.
+1. Dừng phiên hiện tại. Trong **Cơ chế điều khiển**, chọn **Playwright + snapshot — Brave riêng**.
 2. Bấm **Mở Brave thử**. App tìm Brave ở thư mục cài chuẩn; không tự tải trình duyệt, không dùng cửa sổ Brave cá nhân đang mở. Nếu không tìm thấy, dùng lại Extension.
 3. Tự vào phòng trong cửa sổ mới. Phiên riêng tạm thời không sao chép cookie/đăng nhập/history cá nhân, sẽ đóng khi thoát app.
-4. Cấu hình Google/API như bình thường rồi Bắt đầu. Có chọn một, đúng/sai, chọn nhiều, nhập chữ, xếp thứ tự theo DOM đọc được. Ảnh/âm thanh/video bắt buộc và khảo sát vẫn nhường bạn như phạm vi trước.
+4. Cấu hình Google/API như bình thường rồi Bắt đầu. Có chọn một, đúng/sai, chọn nhiều, nhập chữ, xếp thứ tự theo DOM đọc được. Câu cần ảnh dùng Lens hoặc API hỗ trợ ảnh. Video, âm thanh và khảo sát vẫn do bạn xử lý.
 5. Mở mục Snapshot accessibility gần nhất để xem cấu trúc chữ. Snapshot không bảo đảm đáp án đúng; app vẫn xác minh câu và control trước khi gửi.
 6. Dừng hoặc Đóng Brave thử để kết thúc. Đổi lại Extension khi muốn dùng cơ chế cũ.
 
@@ -136,10 +136,10 @@ Bằng chứng tự động hiện tại dùng Chromium và DOM fixture có hand
 
 Cập nhật 0.1.10 xóa endpoint/model đã lưu từ các bản cũ một lần, chuyển Chỉ Google. Ghép nối và key mã hóa vẫn giữ. Muốn dùng API, tự nhập endpoint/model và key cho endpoint đó rồi bấm Lưu; các giá trị mới không bị xóa ở lần mở sau.
 
-## Dùng tab/profile Brave hiện tại không debugger — DOM thử 0.1.11
+## Chuột thật trên Windows
 
-Thoát app cũ từ menu khay, cập nhật cả app và extension, tải lại tab Kahoot. Tự vào phòng trong Brave đang dùng; popup chọn Kết nối tab này. Trong app bấm **Dùng tab hiện tại không debugger — DOM thử** rồi Bắt đầu. Chế độ được nhớ qua lần mở lại; không cần cửa sổ/profile Playwright riêng.
+Chọn **Chuột thật (SendInput)** trong app, rồi bấm Bắt đầu. Đưa cửa sổ Brave và tab Kahoot đã ghép nối lên trước. App dùng chuột thật và bàn phím Windows. Tránh di chuột trong lúc app đang gửi. Nếu mất tiêu điểm hoặc vị trí nút đổi, app dừng thao tác cho câu đó. Chọn **Debugger** để dùng DevTools Protocol và **Playwright + snapshot** để mở Brave riêng.
 
-App chỉ chuyển sau khi extension xác nhận dừng. Nếu báo chưa gỡ debugger, bấm Hủy trên thanh Brave hoặc tải lại extension. DOM thử không gọi debugger, nhưng input có thể không trusted; nếu trang không nhận thì app báo chưa xác nhận gửi, bạn tự làm câu đó. Không tự chuyển ngược sang debugger. Popup hiển thị DOM thử hay Extension debugger để phân biệt. Chọn Extension hiện tại vẫn có thanh debugger; Playwright vẫn mở phiên riêng. Không bảo đảm hết CAPTCHA.
+## Câu hỏi có ảnh
 
-Câu nhập chữ nay hỏi nội dung thay vì A/B/C/D ở cả hai chế độ; Google không rõ thì bỏ qua theo deadline thay vì nhập một ký tự lựa chọn không có nghĩa.
+Ảnh minh họa đi kèm câu đủ chữ được bỏ qua. Câu yêu cầu nhìn ảnh gửi ảnh công khai trên CDN của Kahoot sang Google Lens rồi tìm nội dung câu hỏi trong cùng phiên ảnh nếu chọn Google, hoặc tải ảnh và gửi đến model hỗ trợ ảnh nếu chọn API. Chế độ Cả hai chạy hai nguồn song song. Chưa có đáp án ảnh hợp lệ trước hạn thì bỏ qua câu. Video, âm thanh và lựa chọn chỉ có ảnh chưa được hỗ trợ.

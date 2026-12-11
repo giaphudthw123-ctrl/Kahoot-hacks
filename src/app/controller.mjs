@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
+import { isKahootImage } from '../../extension/image-search.mjs';
 import { Coordinator } from '../core/coordinator.mjs';
 import { createApiProvider } from '../providers/api.mjs';
 
@@ -105,6 +106,7 @@ export class AppController extends EventEmitter {
     const mode = this.answerMode;
     if (mode === 'api' && (!config.apiKey || this.apiBlocked)) throw new Error(this.apiBlocked ? 'API đang tạm ngưng. Kiểm tra API thành công hoặc đổi key trước khi dùng Chỉ API.' : 'Chế độ Chỉ API cần API key. Nhập key rồi Kiểm tra API.');
     const api = mode !== 'google' && config.apiKey && !this.apiBlocked ? this.apiFactory(config) : null;
+    this.visionAvailable = Boolean(api);
     const session = randomUUID(), epoch = ++this.epoch;
     this.session = session; this.running = true; this.wantRunning = true;
     this.resumePlayer = { pin: '', nickname: '', answerMode: mode };
@@ -117,6 +119,10 @@ export class AppController extends EventEmitter {
             if (!context.signal.aborted) {
               const code = error.code ?? 'request-error';
               const detail = { 'request-timeout': 'API vượt giới hạn 15 giây', 'service-busy': 'Máy chủ API đang bận', 'connection-error': 'Kết nối API bị lỗi' }[code] ?? `API lỗi (${code})`;
+              if (q.imageUrl && ['image-unavailable', 'http-400', 'http-415', 'http-422'].includes(code)) {
+                this.log('Không đọc được ảnh hoặc model API chưa nhận ảnh.', true);
+                return null;
+              }
               if (['http-401', 'http-402', 'http-403', 'http-403-html', 'http-429', 'quota-exceeded', 'invalid-api-key', 'model-access-denied'].includes(code)) {
                 this.apiBlocked = code;
                 this.update({ apiMode: mode === 'api' ? 'api' : 'google', apiBlocked: code });
@@ -133,12 +139,13 @@ export class AppController extends EventEmitter {
           try {
             return await this.bridge.request('search', {
               sessionId: q.sessionId, questionId: q.questionId, kind: q.kind,
-              prompt: q.prompt, options: q.options,
+              prompt: q.prompt, options: q.options, imageUrl: q.imageUrl,
             }, { signal, timeoutMs: 120000 });
           }
           catch (error) {
             if (!signal.aborted) {
-              if (mode === 'google') this.stop(`Google chưa chạy được (${error.message}). Kiểm tra cửa sổ tìm kiếm rồi Bắt đầu lại.`);
+              if (q.imageUrl) this.log('Google Lens chưa xử lý được ảnh câu này.');
+              else if (mode === 'google') this.stop(`Google chưa chạy được (${error.message}). Kiểm tra cửa sổ tìm kiếm rồi Bắt đầu lại.`);
               else this.log('Google chưa chạy được; API vẫn tiếp tục.');
             }
             return null;
@@ -241,6 +248,10 @@ export class AppController extends EventEmitter {
     const age = Date.now() - value.detectedWallMs;
     const transit = Date.now() - value.emittedWallMs;
     if (!Number.isFinite(age) || age < -500 || age > 120000 || !Number.isFinite(transit) || transit < -500) return;
+    const imageUrl = isKahootImage(value.imageUrl) ? value.imageUrl : null;
+    const imageAvailable = Boolean(imageUrl && (this.answerMode !== 'api' || (this.visionAvailable && !this.apiBlocked)));
+    const manualReason = value.imageUrl && !imageAvailable ?
+      (imageUrl ? 'image-needs-api' : 'image-unavailable') : value.manualReason;
     const q = {
       sessionId: this.session, questionId: value.questionId, kind: value.kind,
       prompt: typeof value.prompt === 'string' ? value.prompt.slice(0, 12000) : '',
@@ -248,14 +259,15 @@ export class AppController extends EventEmitter {
         id: typeof o?.id === 'string' ? o.id.slice(0, 20) : '',
         text: typeof o?.text === 'string' ? o.text.slice(0, 3000) : '',
       })) : [],
-      hasMedia: value.hasMedia === true, detectedAt: now - Math.max(0, age),
+      hasMedia: value.hasMedia === true || Boolean(value.imageUrl && !imageAvailable),
+      ...(imageAvailable ? { imageUrl } : {}), detectedAt: now - Math.max(0, age),
       expiresAt: Number.isFinite(value.remainingMs) && value.remainingMs >= 0 ?
         now + value.remainingMs - Math.max(0, transit) : null,
       minSelections: value.minSelections, maxSelections: value.maxSelections,
     };
-    this.update({ readError: null, reading: { questionId: q.questionId, prompt: q.prompt, options: q.options, source: value.source === 'playwright' ? 'Playwright DOM + snapshot' : value.source === 'inspector' ? 'Inspector / CDP' : 'Content DOM', manualReason: value.manualReason ?? null } });
+    this.update({ readError: null, reading: { questionId: q.questionId, prompt: q.prompt, options: q.options, hasImage: imageAvailable, source: value.source === 'playwright' ? 'Playwright DOM + snapshot' : value.source === 'inspector' ? 'Inspector / CDP' : value.source === 'mouse' ? 'Brave · chuột thật' : 'Content DOM', manualReason: manualReason ?? null } });
     if (this.state.lastAttempt?.questionId !== q.questionId) this.update({ lastAttempt: { questionId: q.questionId, prompt: q.prompt, options: q.options, status: 'solving', source: null, googleStatus: null, googleExcerpt: '' } });
-    this.log(`Đã đọc câu hỏi (${q.options.length} lựa chọn). ${q.expiresAt == null ? 'Chờ tối đa 15 giây vì chưa đọc được đồng hồ.' : 'Chờ theo đồng hồ Kahoot.'} Đang tìm đáp án.`);
+    this.log(`Đã đọc câu hỏi (${q.options.length} lựa chọn${imageAvailable ? ', có ảnh cần phân tích' : ''}). ${q.expiresAt == null ? 'Chờ tối đa 15 giây vì chưa đọc được đồng hồ.' : 'Chờ theo đồng hồ Kahoot.'} Đang tìm đáp án.`);
     const epoch = this.epoch;
     try {
       const result = await this.coordinator.begin(q);
@@ -265,10 +277,13 @@ export class AppController extends EventEmitter {
         const reasons = { 'opinion-question': 'Đây là câu khảo sát/ý kiến: bạn tự chọn.',
           'missing-question-text': 'Chưa đọc được phần chữ câu hỏi từ tab Kahoot: bạn tự trả lời câu này.',
           'missing-answer-text': 'Chưa đọc đủ chữ của các lựa chọn: bạn tự trả lời câu này.',
-          'media-required': 'Câu này đang được đánh dấu cần ảnh/âm thanh/video: bạn tự trả lời.' };
-        this.log(reasons[value.manualReason] ?? 'Câu này chưa được nhận diện đầy đủ: bạn tự trả lời.', true);
+          'image-needs-api': 'Câu này cần đọc ảnh. Chọn chế độ có API và cấu hình model hỗ trợ ảnh.',
+          'image-unavailable': 'Chưa đọc được ảnh câu hỏi từ nguồn Kahoot.',
+          'media-required': 'Chưa đọc được nội dung ảnh, video hoặc âm thanh của câu này.' };
+        this.log(reasons[manualReason] ?? 'Câu này chưa được nhận diện đầy đủ: bạn tự trả lời.', true);
       }
       else if (result.status === 'submitted') this.log(`Đã gửi đáp án từ ${result.source === 'random' ? 'lựa chọn ngẫu nhiên' : result.source}: ${result.answer.ids ? result.answer.ids.map(id => `${id} → ${q.options.find(o => o.id === id)?.text ?? id}`).join(' | ') : result.answer.text}.`);
+      else if (result.reason === 'no-image-answer') this.log('Chưa có đáp án hợp lệ cho câu ảnh trước hạn.');
       else this.log(`Xử lý câu: ${result.reason ?? result.status}.`);
     } catch { this.log('Không đọc được câu hiện tại; bạn tự trả lời câu này.', true); }
   }

@@ -52,6 +52,7 @@ test('Google typed answers use one primary answer and preserve meaningful parent
  const query = new URL(playwrightSearchUrl(q)).searchParams.get('q');
  assert.match(query, /Chỉ trả về đúng một đáp án/);
  assert.match(query, /tên gọi khác/);
+ assert.match(query.split('\n').at(-1), /^Chỉ trả về/);
 });
 
 test('Google order accepts a complete sequence of labels and keeps the stated order', () => {
@@ -65,6 +66,32 @@ test('Google order accepts a complete sequence of labels and keeps the stated or
  }
  assert.equal(matchPlaywrightEvidence(q,[overview('D B A C'),overview('A B C D')]),null);
  const query=new URL(playwrightSearchUrl(q)).searchParams.get('q');
- assert.match(query,/A, B, C, D/);
+ assert.match(query,/Chỉ trả về ký tự A B C D theo thứ tự đúng/);
  assert.match(query,/mỗi ký tự đúng một lần/i);
+});
+
+test('Google puzzle reads the first sequence before additional overview prose', () => {
+ const q = {kind:'order', prompt:'Jean-Michel ______.', options:['BA','SQUA','I','AT'].map((text,index)=>({id:'ABCD'[index],text}))};
+ const blocks = [{kind:'ai-overview', text:'Thông tin tổng quan do AI tạo\nA, B, C, D\nNếu muốn tìm hiểu thêm về Jean-Michel Basquiat, bạn có thể cho mình biết:'}];
+ assert.deepEqual(matchPlaywrightEvidence(q,blocks),{ids:['A','B','C','D']});
+});
+
+test('Lens identification requires a unique label or an explicit answer', async () => {
+ const {matchLensAnswer} = await import('../extension/google-answers.mjs');
+ const {lensSearchUrl, lensPromptUrl} = await import('../extension/image-search.mjs');
+ const q={kind:'text',prompt:'Bức họa huyền thoại này có tên là gì?',options:[]};
+ assert.deepEqual(matchLensAnswer(q,[],['Mona Lisa']),{text:'Mona Lisa'});
+ assert.equal(matchLensAnswer(q,[],['Mona Lisa','The Last Supper']),null);
+ const compare={kind:'boolean',prompt:'Nhìn ảnh. Đây đúng là tranh của Leonardo?',options:[{id:'A',text:'Đúng'},{id:'B',text:'Sai'}]};
+ assert.equal(matchLensAnswer(compare,[],['Mona Lisa']),null);
+ const prompt = 'Câu hỏi\nChỉ trả về Đúng hoặc Sai.';
+ const result = new URL(lensPromptUrl('https://www.google.com/search?vsrid=example&lns_surface=4',prompt));
+ assert.equal(result.searchParams.get('vsrid'),'example');
+ assert.equal(result.searchParams.get('lns_surface'),'4');
+ assert.equal(result.searchParams.get('q'),prompt);
+ assert.equal(lensPromptUrl('https://www.google.com/search',prompt),null);
+ const url=new URL(lensSearchUrl('https://media.kahoot.it/image.png',q.prompt));
+ assert.equal(url.origin,'https://lens.google.com');
+ assert.equal(url.searchParams.get('url'),'https://media.kahoot.it/image.png');
+ assert.throws(()=>lensSearchUrl('http://127.0.0.1/test'),/image-unavailable/);
 });

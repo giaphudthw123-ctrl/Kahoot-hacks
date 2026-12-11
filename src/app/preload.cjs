@@ -1,7 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('kahootApp', {
   browserMode: mode => ipcRenderer.invoke('browser-mode', mode),
-  useDom: () => ipcRenderer.invoke('use-dom'),
   openPlaywright: () => ipcRenderer.invoke('playwright-open'),
   closePlaywright: () => ipcRenderer.invoke('playwright-close'),
   state: () => ipcRenderer.invoke('state'),

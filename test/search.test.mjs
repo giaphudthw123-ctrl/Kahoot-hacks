@@ -100,6 +100,6 @@ test('0.1.8: isolated check mark and highlight accessibility labels are skipped,
 test('0.1.8: search requests only the answer label and accepts bare highlighted B',()=>{
  const q=question({prompt:'8. I ______ not ______ to school today because I’m sick.',options:[{id:'A',text:'A. go'},{id:'B',text:'B. am, going'},{id:'C',text:'C. goes'},{id:'D',text:'D. am, go'}]});
  const query=new URL(searchUrl(q)).searchParams.get('q');
- assert.equal(query,`${q.prompt} A. go | B. am, going | C. goes | D. am, go Chọn đáp án đúng. Chỉ trả về A, B, C, D.`);
+ assert.equal(query,`${q.prompt} | A. go | B. am, going | C. goes | D. am, go\nChọn đáp án đúng.\nChỉ trả về một ký tự trong A B C D.`);
  assert.deepEqual(matchEvidence(q,[{kind:'ai-overview',text:'Thông tin tổng quan do AI tạo\n✅\n[Bắt đầu phần được đánh dấu]\nB\n[Kết thúc phần được đánh dấu]'}]),{ids:['B']});
 });

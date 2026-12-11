@@ -35,7 +35,7 @@
     }
     current.retry = false; current.lastRemainingMs = page.remainingMs;
     send('snapshot', { sessionId, questionId: current.questionId, kind: page.kind, prompt: page.prompt,
-      options: page.options, hasMedia: page.hasMedia, manualReason: page.manualReason, remainingMs: page.remainingMs, fingerprint: page.fingerprint,
+      options: page.options, hasMedia: page.hasMedia, imageUrl: page.imageUrl, manualReason: page.manualReason, remainingMs: page.remainingMs, fingerprint: page.fingerprint,
       detectedWallMs: current.detectedWallMs, emittedWallMs: Date.now() });
   }
   function requireQuestion(params) {
@@ -54,6 +54,10 @@
     if (relevant || (type === 'keydown' && /^[1-6]$/.test(event.key))) {
       manual = true; send('manual', { sessionId, questionId: current.questionId });
     }
+  }, true);
+  let lastPointer = null;
+  document.addEventListener('mousemove', event => {
+    if (event.isTrusted) lastPointer = { x: event.clientX, y: event.clientY, time: Date.now() };
   }, true);
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (sender.id !== chrome.runtime.id || sender.tab) return;
@@ -87,55 +91,18 @@
         if (!executing || current.claimed !== message.transactionId) throw new Error('not-claimed');
         respond({ ok: true, value: prepareAction(page, message.operation, message.part ?? message.answer) }); return;
       }
-      if (message.type === 'perform-dom') {
-        let page = requireQuestion(message);
+      if (message.type === 'mouse-position') {
+        requireQuestion(message);
         if (!executing || current.claimed !== message.transactionId) throw new Error('not-claimed');
-        const targets=[];
-        const choose=(id,selected)=>{
-          page=requireQuestion(message);
-          const action=prepareAction(page,'choice',{id,selected});
-          if(!action.skip){const entry=page.entries.find(e=>e.id===id);entry.node.click();targets.push(action.target);}
-        };
-        if(page.kind==='text') {
-          prepareAction(page,'text',message.answer);
-          const input=page.input,value=message.answer.text;
-          if(input.readOnly||input.disabled)throw new Error('text-input-unavailable');
-          if(input.maxLength>0&&value.length>input.maxLength)throw new Error('text-too-long');
-          const prototype=input instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
-          const setter=Object.getOwnPropertyDescriptor(prototype,'value')?.set;
-          if(!setter)throw new Error('text-input-unavailable');
-          input.focus();setter.call(input,value);
-          input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:value}));
-          input.dispatchEvent(new Event('change',{bubbles:true}));
-          page=requireQuestion(message);if(page.input.value!==value)throw new Error('text-unconfirmed');
-        } else if(page.kind==='multiple') {
-          for(const id of page.options.map(o=>o.id)){
-            const selected=message.answer.ids.includes(id);choose(id,selected);
-            const fresh=requireQuestion(message),checkbox=fresh.entries.find(e=>e.id===id).node.querySelector('input[type="checkbox"]');
-            if(!checkbox||checkbox.checked!==selected)throw new Error('selection-unconfirmed');
-          }
-        } else if(page.kind==='order') {
-          for(let position=0;position<message.answer.ids.length;position++){
-            const desired=message.answer.ids[position];page=requireQuestion(message);
-            let index=page.entries.findIndex(e=>e.id===desired);
-            if(index<position)throw new Error('order-mismatch');
-            while(index>position){
-              const node=page.entries[index].node;node.focus();
-              if(document.activeElement!==node)throw new Error('order-not-focusable');
-              node.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',code:'ArrowUp',bubbles:true,cancelable:true}));
-              node.dispatchEvent(new KeyboardEvent('keyup',{key:'ArrowUp',code:'ArrowUp',bubbles:true,cancelable:true}));
-              page=requireQuestion(message);
-              const moved=page.entries.findIndex(e=>e.id===desired);if(moved!==index-1)throw new Error('order-unconfirmed');index=moved;
-            }
-          }
-          page=requireQuestion(message);if(!page.entries.every((entry,i)=>entry.id===message.answer.ids[i]))throw new Error('order-unconfirmed');
-        } else choose(message.answer.ids[0]);
-        if(['text','multiple','order'].includes(page.kind)) {
-          page=requireQuestion(message);prepareAction(page,'submit',message.answer);
-          const name=page.kind==='text'?'text-answer-submit':page.kind==='multiple'?'multi-select-submit-button':'jumble-submit-button';
-          document.querySelector(`[data-functional-selector="${name}"]`).click();
-        }
-        respond({ok:true,value:{targets}});return;
+        if (!document.hasFocus() || document.visibilityState !== 'visible') throw new Error('mouse-focus-required');
+        respond({ ok: true, value: {
+          pointer: lastPointer, screenX, screenY, outerWidth, outerHeight, innerWidth, innerHeight,
+        } }); return;
+      }
+      if (message.type === 'verify-text') {
+        const p = requireQuestion(message);
+        if (!executing || current.claimed !== message.transactionId) throw new Error('not-claimed');
+        respond({ ok: true, value: p.input?.value === message.answer.text }); return;
       }
       if (message.type === 'verify-choice-point') {
         const page = requireQuestion(message);

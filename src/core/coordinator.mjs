@@ -96,7 +96,7 @@ export class Coordinator {
     job.timer = this.#clock.setTimeout(() => {
       if (!this.#isLive(job) || job.state !== 'solving') return;
       const answer = fallbackAnswer(job.q, this.#random);
-      if (!answer) this.#finish(job, { status: 'skipped', reason: 'no-text-fallback' });
+      if (!answer) this.#finish(job, { status: 'skipped', reason: job.q.imageUrl ? 'no-image-answer' : 'no-text-fallback' });
       else void this.#commit(job, answer, 'random');
     }, Math.max(0, job.deadline - this.#clock.now()));
   }

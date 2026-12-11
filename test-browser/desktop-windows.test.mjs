@@ -157,8 +157,8 @@ test('Windows desktop: unsaved API form, encrypted persistence, answers, reconne
     assert.equal(vault.includes(dummyKey), false);
     assert.equal(vault.includes(code), false);
     assert.equal(typeof JSON.parse(vault).encrypted, 'string');
-    await page.locator('#use-dom').click();await page.waitForFunction(()=>document.querySelector('#browser-mode').value==='extension-dom');
-    await application.close();application=null;page=await launch();assert.equal((await readState(page)).browserMode,'extension-dom');
+    await page.selectOption('#browser-mode','mouse');await page.waitForFunction(()=>document.querySelector('#browser-mode').value==='mouse');
+    await application.close();application=null;page=await launch();assert.equal((await readState(page)).browserMode,'mouse');
     await page.selectOption('#browser-mode','extension');await page.waitForFunction(()=>document.querySelector('#browser-mode').value==='extension');
     const legacyVault=await application.evaluate(({safeStorage},vault)=>{
       const raw=JSON.parse(vault),config=JSON.parse(safeStorage.decryptString(Buffer.from(raw.encrypted,'base64')));
