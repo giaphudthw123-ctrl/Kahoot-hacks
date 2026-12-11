@@ -87,6 +87,7 @@ export class PlaywrightBridge extends EventEmitter {
       if(this.lastSession!==params.sessionId)this.seen.clear();this.lastSession=params.sessionId;
       this.sessionId=params.sessionId;this.running=true;this.current=null;this.phase=p.phase;this.manual=false;
       this.runAbort=new AbortController();this.answerMode=params.answerMode;
+      while (this.scanning) await pause(5);
       await this.scan();return {started:true};
     }
     const combined=signal?AbortSignal.any([signal,this.runAbort?.signal ?? AbortSignal.abort()]):this.runAbort?.signal;
